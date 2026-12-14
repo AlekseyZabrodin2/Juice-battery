@@ -1,0 +1,174 @@
+<Window
+    x:Class="Juice.UI.Wpf.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:app="clr-namespace:Juice.UI.Wpf"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:vm="clr-namespace:Juice.UI.Wpf.ViewModels"
+    Title="Juice"
+    Icon="pack://application:,,,/Assets/Juice.ico"
+    Background="#1C2128"
+    ResizeMode="CanMinimize"
+    SizeToContent="WidthAndHeight"
+    WindowStartupLocation="CenterScreen"
+    mc:Ignorable="d">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <!--  Flat icon button: no chrome at rest, a soft highlight on hover.  Icons are Segoe MDL2 Assets (built into Windows 10/11).  -->
+        <Style x:Key="ToolbarIconButton" TargetType="Button">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="2,0,0,0" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="#B6BFC9" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Chrome"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="6">
+                            <ContentPresenter
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                TextElement.FontFamily="Segoe MDL2 Assets" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#444C56" />
+                                <Setter Property="Foreground" Value="#E6EDF3" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#545D68" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Square tile per device: name and type on top, big percentage in the middle, state and time at the bottom.  -->
+        <DataTemplate DataType="{x:Type vm:DeviceCardViewModel}">
+            <Border
+                Width="190"
+                Height="190"
+                Margin="6"
+                Padding="12"
+                Background="#2D333B"
+                BorderBrush="#444C56"
+                BorderThickness="1"
+                CornerRadius="10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock
+                            MaxHeight="40"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            Foreground="#E6EDF3"
+                            Text="{Binding Name}"
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            FontSize="12"
+                            Foreground="#B6BFC9"
+                            Text="{Binding Subtitle}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Grid Margin="0,0,0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse
+                                Grid.Column="0"
+                                Width="9"
+                                Height="9"
+                                Margin="0,4,6,0"
+                                VerticalAlignment="Top"
+                                Fill="{Binding StateBrush}" />
+                            <TextBlock
+                                Grid.Column="1"
+                                FontSize="12"
+                                FontWeight="SemiBold"
+                                Foreground="{Binding StateBrush}"
+                                Text="{Binding StateText}"
+                                TextWrapping="Wrap" />
+                        </Grid>
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="#B6BFC9"
+                            Text="{Binding MetaText}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        FontSize="36"
+                        FontWeight="Bold"
+                        Foreground="{Binding BatteryBrush}"
+                        Text="{Binding BatteryText}" />
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid Margin="16">
+        <!--  Work area: a framed panel that holds the device tiles and the toolbar.  -->
+        <Border
+            Padding="10"
+            Background="#22272E"
+            BorderBrush="#444C56"
+            BorderThickness="1"
+            CornerRadius="10">
+            <StackPanel>
+                <!--  Toolbar sits inside the frame, top right, so it reads as part of the panel.  -->
+                <StackPanel
+                    Margin="0,0,0,6"
+                    HorizontalAlignment="Right"
+                    Orientation="Horizontal">
+                    <Button
+                        Click="SettingsButton_OnClick"
+                        Content="&#xE713;"
+                        Style="{StaticResource ToolbarIconButton}"
+                        ToolTip="Настройки" />
+                    <Button
+                        Command="{Binding RefreshCommand}"
+                        Content="&#xE72C;"
+                        Style="{StaticResource ToolbarIconButton}"
+                        ToolTip="Обновить опрос" />
+                </StackPanel>
+
+                <TextBlock
+                    MaxWidth="606"
+                    Margin="4,4,4,8"
+                    FontSize="13"
+                    Foreground="#B6BFC9"
+                    Text="Устройства не найдены. Проверьте приёмник Logi Bolt и подключение наушников по Bluetooth."
+                    TextWrapping="Wrap"
+                    Visibility="{Binding HasNoDevices, Converter={StaticResource BoolToVis}}" />
+                <!--  Centred: one or two tiles sit in the middle of the frame instead of hugging its left edge.  -->
+                <ItemsControl HorizontalAlignment="Center" ItemsSource="{Binding Devices}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <!--  Up to three tiles per row (3 × (190 + 2 × 6) = 606); more devices wrap to the next row.  -->
+                            <WrapPanel MaxWidth="606" Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

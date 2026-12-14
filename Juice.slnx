@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Juice.Core/Juice.Core.csproj" />
+  <Project Path="Juice.Infrastructure/Juice.Infrastructure.csproj" />
+  <Project Path="Juice.Tests/Juice.Tests.csproj" />
+  <Project Path="Juice.UI.Wpf/Juice.UI.Wpf.csproj" />
+</Solution>

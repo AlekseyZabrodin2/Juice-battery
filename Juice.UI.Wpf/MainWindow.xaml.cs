@@ -1,0 +1,76 @@
+﻿using System.ComponentModel;
+using System.Windows;
+using Juice.Core.Interfaces;
+using Juice.Core.Models;
+using Juice.UI.Wpf.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Juice.UI.Wpf;
+
+public partial class MainWindow : Window
+{
+    private readonly IBatteryMonitorService _monitor;
+    private readonly MainViewModel _viewModel;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Theme.UseDarkTitleBar(this);
+
+        _monitor = App.Services.GetRequiredService<IBatteryMonitorService>();
+        _viewModel = new MainViewModel(_monitor);
+        DataContext = _viewModel;
+
+        _monitor.SnapshotChanged += Monitor_OnSnapshotChanged;
+    }
+
+    /// <summary>Shows the window again after it was hidden to the tray.</summary>
+    public void ShowFromTray()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private void SettingsButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        ((App)Application.Current).OpenSettings();
+    }
+
+    protected override void OnStateChanged(EventArgs e)
+    {
+        base.OnStateChanged(e);
+
+        // Minimising goes to the tray when the setting is on; the window comes back in its normal state.
+        if (WindowState == WindowState.Minimized && ((App)Application.Current).SettingsService.Current.Application.MinimizeToTray)
+        {
+            Hide();
+            WindowState = WindowState.Normal;
+        }
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        // With CloseToTray on, closing hides the window. Otherwise the window closes and the app exits
+        // (ShutdownMode is set to OnMainWindowClose in App.ApplySettingsAsync).
+        if (!App.IsShuttingDown && ((App)Application.Current).SettingsService.Current.Application.CloseToTray)
+        {
+            e.Cancel = true;
+            Hide();
+        }
+
+        base.OnClosing(e);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _monitor.SnapshotChanged -= Monitor_OnSnapshotChanged;
+        base.OnClosed(e);
+    }
+
+    private void Monitor_OnSnapshotChanged(object? sender, BatterySnapshot snapshot)
+    {
+        // Raised on a background thread.
+        _ = Dispatcher.InvokeAsync(() => _viewModel.ApplySnapshot(snapshot));
+    }
+}

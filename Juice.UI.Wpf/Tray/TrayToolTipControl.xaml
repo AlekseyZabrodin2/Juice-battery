@@ -1,0 +1,18 @@
+<UserControl
+    x:Class="Juice.UI.Wpf.Tray.TrayToolTipControl"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Transparent">
+    <!--  No DropShadowEffect: it flickers on transparent layered windows.  -->
+    <Border
+        Padding="14,10"
+        Background="#F21C2128"
+        BorderBrush="#66FFFFFF"
+        BorderThickness="1"
+        CornerRadius="10">
+        <TextBlock
+            x:Name="LineText"
+            FontSize="16"
+            TextWrapping="NoWrap" />
+    </Border>
+</UserControl>

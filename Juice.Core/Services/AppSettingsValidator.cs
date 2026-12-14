@@ -1,0 +1,68 @@
+using Juice.Core.Models;
+
+namespace Juice.Core.Services;
+
+/// <summary>
+/// Rules for user settings. <see cref="Validate"/> reports problems for the settings window;
+/// <see cref="Normalize"/> repairs values read from a file that was edited by hand or damaged.
+/// </summary>
+public static class AppSettingsValidator
+{
+    public const int MinIntervalSeconds = 10;
+    public const int MaxIntervalSeconds = 3600;
+    public const int MinThreshold = 1;
+    public const int MaxThreshold = 100;
+
+    public static IReadOnlyList<string> Validate(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var errors = new List<string>();
+        var monitoring = settings.Monitoring;
+
+        if (monitoring.RefreshIntervalSeconds is < MinIntervalSeconds or > MaxIntervalSeconds)
+        {
+            errors.Add($"Интервал опроса: от {MinIntervalSeconds} до {MaxIntervalSeconds} секунд.");
+        }
+
+        if (monitoring.LowBatteryThreshold is < MinThreshold or > MaxThreshold)
+        {
+            errors.Add($"Порог предупреждения: от {MinThreshold} до {MaxThreshold}%.");
+        }
+
+        if (monitoring.CriticalBatteryThreshold is < MinThreshold or > MaxThreshold)
+        {
+            errors.Add($"Критический порог: от {MinThreshold} до {MaxThreshold}%.");
+        }
+
+        if (monitoring.CriticalBatteryThreshold >= monitoring.LowBatteryThreshold)
+        {
+            errors.Add("Критический порог должен быть ниже порога предупреждения.");
+        }
+
+        return errors;
+    }
+
+    /// <summary>Clamps every value into its allowed range and keeps critical below low.</summary>
+    public static AppSettings Normalize(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var monitoring = settings.Monitoring ?? new MonitoringSettings();
+        var interval = Math.Clamp(monitoring.RefreshIntervalSeconds, MinIntervalSeconds, MaxIntervalSeconds);
+        var low = Math.Clamp(monitoring.LowBatteryThreshold, MinThreshold + 1, MaxThreshold);
+        var critical = Math.Clamp(monitoring.CriticalBatteryThreshold, MinThreshold, low - 1);
+
+        return settings with
+        {
+            Monitoring = monitoring with
+            {
+                RefreshIntervalSeconds = interval,
+                LowBatteryThreshold = low,
+                CriticalBatteryThreshold = critical
+            },
+            Notifications = settings.Notifications ?? new NotificationSettings(),
+            Application = settings.Application ?? new ApplicationSettings()
+        };
+    }
+}
