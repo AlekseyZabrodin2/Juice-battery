@@ -1,6 +1,9 @@
 using System.Windows;
+using System.Windows.Controls;
 using Juice.Core.Models;
 using Juice.Core.Services;
+using Juice.UI.Wpf.Notifications;
+using Microsoft.Win32;
 
 namespace Juice.UI.Wpf.Settings;
 
@@ -8,7 +11,12 @@ public partial class SettingsWindow : Window
 {
     private readonly Func<AppSettings, Task> _save;
     private readonly List<IntervalOption> _intervals = new();
+    private readonly IReadOnlyList<NotificationSoundCatalog.SoundChoiceItem> _soundChoices =
+        NotificationSoundCatalog.BuildChoices();
+    private readonly NotificationSoundPlayer _soundPlayer = new();
     private bool _loading = true;
+    private string? _lowCustomPath;
+    private string? _criticalCustomPath;
 
     public SettingsWindow(AppSettings current, Func<AppSettings, Task> save)
     {
@@ -18,9 +26,11 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         Theme.UseDarkTitleBar(this);
         FillIntervals(current.Monitoring.RefreshIntervalSeconds);
+        FillSoundBoxes();
         Load(current);
         _loading = false;
         RefreshLabels();
+        RefreshNotificationUi();
     }
 
     private void FillIntervals(int currentSeconds)
@@ -34,6 +44,12 @@ public partial class SettingsWindow : Window
         IntervalBox.ItemsSource = _intervals;
     }
 
+    private void FillSoundBoxes()
+    {
+        LowSoundBox.ItemsSource = _soundChoices;
+        CriticalSoundBox.ItemsSource = _soundChoices;
+    }
+
     private void Load(AppSettings settings)
     {
         IntervalBox.SelectedItem = _intervals.First(o => o.Seconds == settings.Monitoring.RefreshIntervalSeconds);
@@ -44,6 +60,14 @@ public partial class SettingsWindow : Window
         NotificationsEnabledBox.IsChecked = settings.Notifications.Enabled;
         NotifyLowBox.IsChecked = settings.Notifications.NotifyLowBattery;
         NotifyCriticalBox.IsChecked = settings.Notifications.NotifyCriticalBattery;
+        SoundEnabledBox.IsChecked = settings.Notifications.SoundEnabled;
+
+        var low = settings.Notifications.LowBatterySound ?? new NotificationSoundSettings();
+        var critical = settings.Notifications.CriticalBatterySound ?? new NotificationSoundSettings();
+        _lowCustomPath = low.CustomPath;
+        _criticalCustomPath = critical.CustomPath;
+        SelectSound(LowSoundBox, low);
+        SelectSound(CriticalSoundBox, critical);
 
         ShowBatteryDetailsBox.IsChecked = settings.Application.ShowBatteryDetails;
         ShowNextRefreshCountdownBox.IsChecked = settings.Application.ShowNextRefreshCountdown;
@@ -51,6 +75,13 @@ public partial class SettingsWindow : Window
         StartWithWindowsBox.IsChecked = settings.Application.StartWithWindows;
         MinimizeToTrayBox.IsChecked = settings.Application.MinimizeToTray;
         CloseToTrayBox.IsChecked = settings.Application.CloseToTray;
+    }
+
+    private void SelectSound(ComboBox box, NotificationSoundSettings settings)
+    {
+        var id = NotificationSoundCatalog.ToChoiceId(settings);
+        box.SelectedItem = _soundChoices.FirstOrDefault(item => item.Id == id)
+            ?? _soundChoices.First(item => item.Id == "sys-exclamation");
     }
 
     private AppSettings BuildSettings()
@@ -70,7 +101,14 @@ public partial class SettingsWindow : Window
             {
                 Enabled = NotificationsEnabledBox.IsChecked == true,
                 NotifyLowBattery = NotifyLowBox.IsChecked == true,
-                NotifyCriticalBattery = NotifyCriticalBox.IsChecked == true
+                NotifyCriticalBattery = NotifyCriticalBox.IsChecked == true,
+                SoundEnabled = SoundEnabledBox.IsChecked == true,
+                LowBatterySound = NotificationSoundCatalog.FromChoice(
+                    LowSoundBox.SelectedItem as NotificationSoundCatalog.SoundChoiceItem,
+                    _lowCustomPath),
+                CriticalBatterySound = NotificationSoundCatalog.FromChoice(
+                    CriticalSoundBox.SelectedItem as NotificationSoundCatalog.SoundChoiceItem,
+                    _criticalCustomPath)
             },
             Application = new ApplicationSettings
             {
@@ -90,7 +128,6 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        // Critical must stay below low: the critical slider's range follows the low threshold.
         CriticalSlider.Maximum = LowSlider.Value - 1;
         if (CriticalSlider.Value > CriticalSlider.Maximum)
         {
@@ -110,10 +147,148 @@ public partial class SettingsWindow : Window
         RefreshLabels();
     }
 
+    private void NotificationsEnabledBox_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        RefreshNotificationUi();
+    }
+
+    private void SoundEnabledBox_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        RefreshNotificationUi();
+    }
+
+    private void LowSoundBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        RefreshNotificationUi();
+    }
+
+    private void CriticalSoundBox_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        RefreshNotificationUi();
+    }
+
+    private void LowSoundBrowse_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (TryPickWaveFile(out var path))
+        {
+            _lowCustomPath = path;
+            LowSoundBox.SelectedItem = _soundChoices.First(item => item.Id == "custom");
+            RefreshNotificationUi();
+        }
+    }
+
+    private void CriticalSoundBrowse_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (TryPickWaveFile(out var path))
+        {
+            _criticalCustomPath = path;
+            CriticalSoundBox.SelectedItem = _soundChoices.First(item => item.Id == "custom");
+            RefreshNotificationUi();
+        }
+    }
+
+    private void LowSoundPreview_OnClick(object sender, RoutedEventArgs e)
+    {
+        var settings = NotificationSoundCatalog.FromChoice(
+            LowSoundBox.SelectedItem as NotificationSoundCatalog.SoundChoiceItem,
+            _lowCustomPath);
+        var message = _soundPlayer.Preview(settings, critical: false);
+        if (message is not null)
+        {
+            ErrorText.Text = message;
+        }
+    }
+
+    private void CriticalSoundPreview_OnClick(object sender, RoutedEventArgs e)
+    {
+        var settings = NotificationSoundCatalog.FromChoice(
+            CriticalSoundBox.SelectedItem as NotificationSoundCatalog.SoundChoiceItem,
+            _criticalCustomPath);
+        var message = _soundPlayer.Preview(settings, critical: true);
+        if (message is not null)
+        {
+            ErrorText.Text = message;
+        }
+    }
+
     private void RefreshLabels()
     {
         LowValueText.Text = $"{(int)Math.Round(LowSlider.Value)}%";
         CriticalValueText.Text = $"{(int)Math.Round(CriticalSlider.Value)}%";
+    }
+
+    private void RefreshNotificationUi()
+    {
+        var notificationsOn = NotificationsEnabledBox.IsChecked == true;
+        var soundOn = SoundEnabledBox.IsChecked == true;
+        var soundOptionsOn = notificationsOn && soundOn;
+
+        NotifyLowBox.IsEnabled = notificationsOn;
+        NotifyCriticalBox.IsEnabled = notificationsOn;
+        SoundEnabledBox.IsEnabled = notificationsOn;
+
+        NotificationsLabelText.Text = notificationsOn
+            ? "Уведомления включены"
+            : "Уведомления выключены";
+
+        SoundBellMuteSlash.Visibility = soundOn ? Visibility.Collapsed : Visibility.Visible;
+        SoundLabelText.Text = soundOn ? "Звук уведомлений" : "Без звука";
+        SoundBellIcon.Opacity = notificationsOn ? 1.0 : 0.45;
+
+        SoundOptionsPanel.IsEnabled = soundOptionsOn;
+        SoundOptionsPanel.Opacity = soundOptionsOn ? 1.0 : 0.45;
+
+        var lowCustom = (LowSoundBox.SelectedItem as NotificationSoundCatalog.SoundChoiceItem)?.Id == "custom";
+        var criticalCustom = (CriticalSoundBox.SelectedItem as NotificationSoundCatalog.SoundChoiceItem)?.Id == "custom";
+
+        LowSoundBrowseButton.IsEnabled = soundOptionsOn && lowCustom;
+        CriticalSoundBrowseButton.IsEnabled = soundOptionsOn && criticalCustom;
+
+        LowSoundPathText.Text = lowCustom
+            ? (string.IsNullOrWhiteSpace(_lowCustomPath) ? "Файл не выбран" : _lowCustomPath)
+            : string.Empty;
+        CriticalSoundPathText.Text = criticalCustom
+            ? (string.IsNullOrWhiteSpace(_criticalCustomPath) ? "Файл не выбран" : _criticalCustomPath)
+            : string.Empty;
+    }
+
+    private static bool TryPickWaveFile(out string path)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Filter = "Звук WAV (*.wav)|*.wav|Все файлы (*.*)|*.*",
+            CheckFileExists = true,
+            Title = "Выберите звуковой файл"
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            path = dialog.FileName;
+            return true;
+        }
+
+        path = string.Empty;
+        return false;
     }
 
     private async void Save_OnClick(object sender, RoutedEventArgs e)
