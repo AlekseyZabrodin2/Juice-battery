@@ -3,31 +3,43 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Juice.Core.Enums;
 using DrawingBitmap = System.Drawing.Bitmap;
 using DrawingIcon = System.Drawing.Icon;
 
 namespace Juice.UI.Wpf.Tray;
 
 /// <summary>
-/// Draws the tray icon: a vertical battery glyph. Rendered at 64 px so Windows can downscale it cleanly.
+/// Tray icons: full-slot device glyph, color encodes battery level.
+/// Percents stay in the flyout / tooltip — not on the 16px icon.
 /// </summary>
 public static class TrayIconFactory
 {
     private const int Size = 64;
 
-    /// <summary>
-    /// Returns a System.Drawing icon. H.NotifyIcon's <c>IconSource</c> accepts only a few
-    /// ImageSource types and throws for the rest, so the <c>Icon</c> property is used instead.
-    /// </summary>
     public static DrawingIcon CreateIcon()
     {
-        using var png = RenderPng();
-        using var bitmap = new DrawingBitmap(png);
+        using var png = RenderMainPng();
+        return FromPng(png);
+    }
 
+    public static DrawingIcon CreateDeviceTypeIcon(
+        BatteryDeviceType type,
+        int? batteryLevel,
+        DeviceConnectionState connectionState,
+        int lowThreshold,
+        int criticalThreshold)
+    {
+        using var png = RenderTypePng(type, batteryLevel, connectionState, lowThreshold, criticalThreshold);
+        return FromPng(png);
+    }
+
+    private static DrawingIcon FromPng(MemoryStream png)
+    {
+        using var bitmap = new DrawingBitmap(png);
         var handle = bitmap.GetHicon();
         try
         {
-            // Clone copies the icon into managed memory; the native handle is released right after.
             return (DrawingIcon)DrawingIcon.FromHandle(handle).Clone();
         }
         finally
@@ -36,28 +48,158 @@ public static class TrayIconFactory
         }
     }
 
-    private static MemoryStream RenderPng()
+    private static MemoryStream RenderMainPng()
     {
-        // Vertical battery: terminal on top, body below, fill from the bottom.
-        var accent = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x58, 0xA6, 0xFF));
+        var accent = new SolidColorBrush(Color.FromRgb(0x58, 0xA6, 0xFF));
         accent.Freeze();
-
         var outline = new Pen(accent, 5);
         outline.Freeze();
 
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            // Terminal on top.
             context.DrawRoundedRectangle(accent, null, new Rect(26, 4, 12, 7), 2, 2);
-
-            // Battery body (stroke is centred on the rectangle edge).
             context.DrawRoundedRectangle(null, outline, new Rect(17, 10, 30, 48), 5, 5);
-
-            // Charge level inside the body, rising from the bottom.
             context.DrawRoundedRectangle(accent, null, new Rect(24, 18, 16, 34), 3, 3);
         }
 
+        return Encode(visual);
+    }
+
+    private static MemoryStream RenderTypePng(
+        BatteryDeviceType type,
+        int? batteryLevel,
+        DeviceConnectionState connectionState,
+        int lowThreshold,
+        int criticalThreshold)
+    {
+        var brush = BrushFor(batteryLevel, connectionState, lowThreshold, criticalThreshold);
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            DrawTypeGlyph(context, type, brush);
+        }
+
+        return Encode(visual);
+    }
+
+    private static void DrawTypeGlyph(DrawingContext context, BatteryDeviceType type, Brush brush)
+    {
+        var pen = new Pen(brush, 4);
+        pen.Freeze();
+
+        switch (type)
+        {
+            case BatteryDeviceType.Mouse:
+            {
+                var cutout = new SolidColorBrush(Color.FromArgb(0xE6, 0x0D, 0x11, 0x17));
+                cutout.Freeze();
+
+                var mouseBody = new PathGeometry(new[]
+                {
+                    new PathFigure(
+                        new Point(32, 3),
+                        new PathSegment[]
+                        {
+                            new BezierSegment(new Point(16, 3), new Point(8, 14), new Point(8, 28), true),
+                            new LineSegment(new Point(8, 40), true),
+                            new BezierSegment(new Point(8, 54), new Point(18, 61), new Point(32, 61), true),
+                            new BezierSegment(new Point(46, 61), new Point(56, 54), new Point(56, 40), true),
+                            new LineSegment(new Point(56, 28), true),
+                            new BezierSegment(new Point(56, 14), new Point(48, 3), new Point(32, 3), true)
+                        },
+                        true)
+                });
+                context.DrawGeometry(brush, null, mouseBody);
+
+                var seam = new Pen(cutout, 3.5);
+                seam.Freeze();
+                context.DrawLine(seam, new Point(32, 6), new Point(32, 30));
+                context.DrawRoundedRectangle(cutout, null, new Rect(27, 12, 10, 14), 3, 3);
+                break;
+            }
+
+            case BatteryDeviceType.Keyboard:
+                // Larger body spanning most of the 64px slot; keys sized for legibility at 16px.
+                context.DrawRoundedRectangle(null, new Pen(brush, 5), new Rect(2, 12, 60, 40), 6, 6);
+                for (var row = 0; row < 3; row++)
+                {
+                    var keyCount = row == 2 ? 3 : 4;
+                    var rowWidth = keyCount * 11 - 3;
+                    var startX = 32 - rowWidth / 2.0;
+                    for (var col = 0; col < keyCount; col++)
+                    {
+                        context.DrawRoundedRectangle(
+                            brush,
+                            null,
+                            new Rect(startX + col * 11, 20 + row * 9, 8, 6),
+                            2,
+                            2);
+                    }
+                }
+
+                // Space bar on the bottom row.
+                context.DrawRoundedRectangle(brush, null, new Rect(20, 44, 24, 6), 2, 2);
+                break;
+
+            case BatteryDeviceType.Headphones:
+            case BatteryDeviceType.Headset:
+                context.DrawGeometry(
+                    null,
+                    pen,
+                    new PathGeometry(new[]
+                    {
+                        new PathFigure(
+                            new Point(10, 32),
+                            new PathSegment[]
+                            {
+                                new ArcSegment(
+                                    new Point(54, 32),
+                                    new Size(22, 22),
+                                    0,
+                                    false,
+                                    SweepDirection.Clockwise,
+                                    true)
+                            },
+                            false)
+                    }));
+                context.DrawRoundedRectangle(brush, null, new Rect(5, 26, 14, 26), 4, 4);
+                context.DrawRoundedRectangle(brush, null, new Rect(45, 26, 14, 26), 4, 4);
+                break;
+
+            default:
+                context.DrawRoundedRectangle(brush, null, new Rect(28, 6, 8, 6), 2, 2);
+                context.DrawRoundedRectangle(null, pen, new Rect(16, 11, 32, 44), 5, 5);
+                break;
+        }
+    }
+
+    private static Brush BrushFor(
+        int? batteryLevel,
+        DeviceConnectionState connectionState,
+        int lowThreshold,
+        int criticalThreshold)
+    {
+        if (connectionState != DeviceConnectionState.Connected || batteryLevel is not { } level)
+        {
+            return Theme.BatteryStale;
+        }
+
+        if (level <= criticalThreshold)
+        {
+            return Theme.StateDisconnected;
+        }
+
+        if (level <= lowThreshold)
+        {
+            return Theme.StateSleeping;
+        }
+
+        return Theme.StateConnected;
+    }
+
+    private static MemoryStream Encode(DrawingVisual visual)
+    {
         var rendered = new RenderTargetBitmap(Size, Size, 96, 96, PixelFormats.Pbgra32);
         rendered.Render(visual);
 

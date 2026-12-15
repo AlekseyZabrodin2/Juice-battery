@@ -62,7 +62,16 @@ public static class AppSettingsValidator
                 CriticalBatteryThreshold = critical
             },
             Notifications = NormalizeNotifications(settings.Notifications),
-            Application = settings.Application ?? new ApplicationSettings()
+            Application = NormalizeApplication(settings.Application)
+        };
+    }
+
+    private static ApplicationSettings NormalizeApplication(ApplicationSettings? application)
+    {
+        var value = application ?? new ApplicationSettings();
+        return value with
+        {
+            TrayDeviceIcons = value.TrayDeviceIcons ?? new TrayDeviceIconSettings()
         };
     }
 

@@ -230,6 +230,7 @@ public partial class App : Application
             : ShutdownMode.OnMainWindowClose;
 
         _tray?.SetNotificationsEnabled(settings.Notifications.Enabled);
+        _tray?.SetDeviceIconVisibility(settings.Application.TrayDeviceIcons ?? new TrayDeviceIconSettings());
 
         if (_monitor is not null)
         {
@@ -302,11 +303,13 @@ public partial class App : Application
 
         _ = Dispatcher.InvokeAsync(() =>
         {
-            var monitoring = SettingsService.Current.Monitoring;
+            var settings = SettingsService.Current;
+            var monitoring = settings.Monitoring;
             _tray?.UpdateToolTip(
                 snapshot.Devices,
                 monitoring.LowBatteryThreshold,
-                monitoring.CriticalBatteryThreshold);
+                monitoring.CriticalBatteryThreshold,
+                settings.Application.TrayDeviceIcons);
 
             if (alerts.Count == 0 || _tray is null || !_tray.NotificationsEnabled)
             {

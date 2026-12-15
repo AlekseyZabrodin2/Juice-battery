@@ -1,3 +1,5 @@
+using Juice.Core.Enums;
+
 namespace Juice.Core.Models;
 
 /// <summary>User settings persisted to %LocalAppData%\Juice\settings.json. Structure follows ARCHITECTURE.md, section 8.</summary>
@@ -54,4 +56,28 @@ public sealed record ApplicationSettings
 
     /// <summary>Show "Updates in …" countdown on device cards.</summary>
     public bool ShowNextRefreshCountdown { get; init; } = true;
+
+    /// <summary>Which device-type glyphs appear in the notification area.</summary>
+    public TrayDeviceIconSettings TrayDeviceIcons { get; init; } = new();
+}
+
+/// <summary>Per-type tray icons next to the main Juice icon. Defaults: all on.</summary>
+public sealed record TrayDeviceIconSettings
+{
+    public bool Mouse { get; init; } = true;
+
+    public bool Keyboard { get; init; } = true;
+
+    public bool Headphones { get; init; } = true;
+
+    public bool Other { get; init; } = true;
+
+    public bool IsEnabled(BatteryDeviceType type) => type switch
+    {
+        BatteryDeviceType.Mouse => Mouse,
+        BatteryDeviceType.Keyboard => Keyboard,
+        BatteryDeviceType.Headphones or BatteryDeviceType.Headset => Headphones,
+        BatteryDeviceType.Other => Other,
+        _ => false
+    };
 }

@@ -72,6 +72,12 @@ public partial class SettingsWindow : Window
         ShowBatteryDetailsBox.IsChecked = settings.Application.ShowBatteryDetails;
         ShowNextRefreshCountdownBox.IsChecked = settings.Application.ShowNextRefreshCountdown;
 
+        var trayIcons = settings.Application.TrayDeviceIcons ?? new TrayDeviceIconSettings();
+        TrayIconMouseBox.IsChecked = trayIcons.Mouse;
+        TrayIconKeyboardBox.IsChecked = trayIcons.Keyboard;
+        TrayIconHeadphonesBox.IsChecked = trayIcons.Headphones;
+        TrayIconOtherBox.IsChecked = trayIcons.Other;
+
         StartWithWindowsBox.IsChecked = settings.Application.StartWithWindows;
         MinimizeToTrayBox.IsChecked = settings.Application.MinimizeToTray;
         CloseToTrayBox.IsChecked = settings.Application.CloseToTray;
@@ -116,7 +122,14 @@ public partial class SettingsWindow : Window
                 MinimizeToTray = MinimizeToTrayBox.IsChecked == true,
                 CloseToTray = CloseToTrayBox.IsChecked == true,
                 ShowBatteryDetails = ShowBatteryDetailsBox.IsChecked == true,
-                ShowNextRefreshCountdown = ShowNextRefreshCountdownBox.IsChecked == true
+                ShowNextRefreshCountdown = ShowNextRefreshCountdownBox.IsChecked == true,
+                TrayDeviceIcons = new TrayDeviceIconSettings
+                {
+                    Mouse = TrayIconMouseBox.IsChecked == true,
+                    Keyboard = TrayIconKeyboardBox.IsChecked == true,
+                    Headphones = TrayIconHeadphonesBox.IsChecked == true,
+                    Other = TrayIconOtherBox.IsChecked == true
+                }
             }
         };
     }

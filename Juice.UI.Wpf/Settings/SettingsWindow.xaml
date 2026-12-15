@@ -331,6 +331,34 @@
                                     Margin="0,0,0,8"
                                     FontSize="15"
                                     FontWeight="SemiBold"
+                                    Text="Иконки в трее" />
+                                <TextBlock
+                                    Margin="0,0,0,8"
+                                    FontSize="12"
+                                    Foreground="#8B949E"
+                                    Text="Отдельные значки по типу устройства (цвет = заряд)"
+                                    TextWrapping="Wrap" />
+                                <CheckBox
+                                    x:Name="TrayIconMouseBox"
+                                    Margin="0,0,0,6"
+                                    Content="Мышь" />
+                                <CheckBox
+                                    x:Name="TrayIconKeyboardBox"
+                                    Margin="0,0,0,6"
+                                    Content="Клавиатура" />
+                                <CheckBox
+                                    x:Name="TrayIconHeadphonesBox"
+                                    Margin="0,0,0,6"
+                                    Content="Наушники / гарнитура" />
+                                <CheckBox
+                                    x:Name="TrayIconOtherBox"
+                                    Margin="0,0,0,20"
+                                    Content="Прочие устройства" />
+
+                                <TextBlock
+                                    Margin="0,0,0,8"
+                                    FontSize="15"
+                                    FontWeight="SemiBold"
                                     Text="Окно и запуск" />
                                 <CheckBox
                                     x:Name="StartWithWindowsBox"
