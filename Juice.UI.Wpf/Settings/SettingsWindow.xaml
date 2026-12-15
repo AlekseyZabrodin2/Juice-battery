@@ -82,6 +82,17 @@
                           Content="О критическом заряде"
                           Margin="18,0,0,16" />
 
+                <TextBlock Text="Карточки устройств"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           Margin="0,0,0,8" />
+                <CheckBox x:Name="ShowBatteryDetailsBox"
+                          Content="Показывать статус батареи и время обновления"
+                          Margin="0,0,0,6" />
+                <CheckBox x:Name="ShowNextRefreshCountdownBox"
+                          Content="Показывать таймер следующего опроса"
+                          Margin="0,0,0,16" />
+
                 <TextBlock Text="Окно и запуск"
                            FontSize="15"
                            FontWeight="SemiBold"

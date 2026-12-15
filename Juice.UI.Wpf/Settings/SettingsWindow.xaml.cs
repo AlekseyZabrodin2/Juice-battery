@@ -45,6 +45,9 @@ public partial class SettingsWindow : Window
         NotifyLowBox.IsChecked = settings.Notifications.NotifyLowBattery;
         NotifyCriticalBox.IsChecked = settings.Notifications.NotifyCriticalBattery;
 
+        ShowBatteryDetailsBox.IsChecked = settings.Application.ShowBatteryDetails;
+        ShowNextRefreshCountdownBox.IsChecked = settings.Application.ShowNextRefreshCountdown;
+
         StartWithWindowsBox.IsChecked = settings.Application.StartWithWindows;
         MinimizeToTrayBox.IsChecked = settings.Application.MinimizeToTray;
         CloseToTrayBox.IsChecked = settings.Application.CloseToTray;
@@ -73,7 +76,9 @@ public partial class SettingsWindow : Window
             {
                 StartWithWindows = StartWithWindowsBox.IsChecked == true,
                 MinimizeToTray = MinimizeToTrayBox.IsChecked == true,
-                CloseToTray = CloseToTrayBox.IsChecked == true
+                CloseToTray = CloseToTrayBox.IsChecked == true,
+                ShowBatteryDetails = ShowBatteryDetailsBox.IsChecked == true,
+                ShowNextRefreshCountdown = ShowNextRefreshCountdownBox.IsChecked == true
             }
         };
     }

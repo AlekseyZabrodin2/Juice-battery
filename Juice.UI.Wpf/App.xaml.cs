@@ -242,6 +242,11 @@ public partial class App : Application
         {
             LogManager.GetCurrentClassLogger().Error(ex, "Could not update the autostart entry");
         }
+
+        if (MainWindow is MainWindow mainWindow)
+        {
+            mainWindow.ApplyDisplaySettings(settings.Application);
+        }
     }
 
     private static BatteryAlertPolicy CreatePolicy(AppSettings settings) => new(

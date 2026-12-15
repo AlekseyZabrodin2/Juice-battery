@@ -35,4 +35,10 @@ public sealed record ApplicationSettings
     public bool MinimizeToTray { get; init; } = true;
 
     public bool CloseToTray { get; init; } = true;
+
+    /// <summary>Show "Battery / Updated" line on device cards.</summary>
+    public bool ShowBatteryDetails { get; init; } = true;
+
+    /// <summary>Show "Updates in …" countdown on device cards.</summary>
+    public bool ShowNextRefreshCountdown { get; init; } = true;
 }
