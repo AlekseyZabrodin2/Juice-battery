@@ -7,8 +7,8 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:vm="clr-namespace:Juice.UI.Wpf.ViewModels"
     Title="Juice"
-    Icon="pack://application:,,,/Assets/Juice.ico"
     Background="#1C2128"
+    Icon="pack://application:,,,/Assets/Juice.ico"
     ResizeMode="CanMinimize"
     SizeToContent="WidthAndHeight"
     WindowStartupLocation="CenterScreen"
@@ -56,17 +56,49 @@
             </Setter>
         </Style>
 
+        <!--  Card looks the same, but a click runs the same full poll as the toolbar refresh.  -->
+        <Style x:Key="DeviceCardButton" TargetType="Button">
+            <Setter Property="Width" Value="190" />
+            <Setter Property="Height" Value="190" />
+            <Setter Property="Margin" Value="6" />
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="#2D333B" />
+            <Setter Property="BorderBrush" Value="#444C56" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="ToolTip" Value="Обновить опрос" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border
+                            x:Name="Chrome"
+                            Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="10">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#353C45" />
+                                <Setter TargetName="Chrome" Property="BorderBrush" Value="#586270" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="#3D444D" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!--  Square tile per device: name and type on top, big percentage in the middle, state and time at the bottom.  -->
         <DataTemplate DataType="{x:Type vm:DeviceCardViewModel}">
-            <Border
-                Width="190"
-                Height="190"
-                Margin="6"
-                Padding="12"
-                Background="#2D333B"
-                BorderBrush="#444C56"
-                BorderThickness="1"
-                CornerRadius="10">
+            <Button
+                Command="{Binding DataContext.RefreshCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                Style="{StaticResource DeviceCardButton}">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
                         <TextBlock
@@ -121,7 +153,7 @@
                         Foreground="{Binding BatteryBrush}"
                         Text="{Binding BatteryText}" />
                 </DockPanel>
-            </Border>
+            </Button>
         </DataTemplate>
     </Window.Resources>
 
@@ -148,7 +180,7 @@
                         Command="{Binding RefreshCommand}"
                         Content="&#xE72C;"
                         Style="{StaticResource ToolbarIconButton}"
-                        ToolTip="Обновить опрос" />
+                        ToolTip="Обновить" />
                 </StackPanel>
 
                 <TextBlock
