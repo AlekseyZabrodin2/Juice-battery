@@ -49,7 +49,7 @@ public sealed partial class DeviceCardViewModel : ObservableObject
             _ => (Theme.StateUnknown, "Состояние неизвестно")
         };
 
-        MetaText = $"Батарея: {DescribeStatus(device.Status)}  ·  Обновлено: {device.LastUpdated.ToLocalTime():HH:mm:ss}";
+        MetaText = $"Батарея: {DescribeStatus(device.Status)}  Обновлено: {device.LastUpdated.ToLocalTime():HH:mm:ss}";
     }
 
     private static string DescribeType(BatteryDeviceType type) => type switch
