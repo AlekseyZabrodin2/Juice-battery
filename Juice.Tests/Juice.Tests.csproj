@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Juice.Core\Juice.Core.csproj" />
     <ProjectReference Include="..\Juice.Infrastructure\Juice.Infrastructure.csproj" />
+    <ProjectReference Include="..\Juice.UI.Wpf\Juice.UI.Wpf.csproj" />
   </ItemGroup>
 
 </Project>

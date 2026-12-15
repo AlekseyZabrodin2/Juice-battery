@@ -11,6 +11,7 @@ using Juice.Infrastructure.Logitech;
 using Juice.Infrastructure.Windows;
 using Juice.UI.Wpf.Diagnostics;
 using Juice.UI.Wpf.Logging;
+using Juice.UI.Wpf.Notifications;
 using Juice.UI.Wpf.Settings;
 using Juice.UI.Wpf.Tray;
 using Microsoft.Extensions.DependencyInjection;
@@ -52,6 +53,7 @@ public partial class App : Application
     public ISettingsService SettingsService { get; private set; } = null!;
 
     private volatile BatteryAlertPolicy _alertPolicy = new();
+    private readonly NotificationSoundPlayer _soundPlayer = new();
     private TrayController? _tray;
     private IBatteryMonitorService? _monitor;
     private IStartupRegistration? _startup;
@@ -324,6 +326,7 @@ public partial class App : Application
                     critical ? "Критически низкий заряд" : "Низкий заряд",
                     $"{alert.DeviceName}: {alert.BatteryLevel}%",
                     critical);
+                _soundPlayer.Play(preferences, critical);
             }
         });
     }

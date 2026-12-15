@@ -61,8 +61,24 @@ public static class AppSettingsValidator
                 LowBatteryThreshold = low,
                 CriticalBatteryThreshold = critical
             },
-            Notifications = settings.Notifications ?? new NotificationSettings(),
+            Notifications = NormalizeNotifications(settings.Notifications),
             Application = settings.Application ?? new ApplicationSettings()
+        };
+    }
+
+    private static NotificationSettings NormalizeNotifications(NotificationSettings? notifications)
+    {
+        var value = notifications ?? new NotificationSettings();
+        return value with
+        {
+            LowBatterySound = value.LowBatterySound ?? new NotificationSoundSettings
+            {
+                Kind = NotificationSoundKind.SystemExclamation
+            },
+            CriticalBatterySound = value.CriticalBatterySound ?? new NotificationSoundSettings
+            {
+                Kind = NotificationSoundKind.SystemHand
+            }
         };
     }
 }

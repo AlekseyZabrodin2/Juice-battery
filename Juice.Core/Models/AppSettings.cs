@@ -26,6 +26,19 @@ public sealed record NotificationSettings
     public bool NotifyLowBattery { get; init; } = true;
 
     public bool NotifyCriticalBattery { get; init; } = true;
+
+    /// <summary>Master switch for Juice-played notification sounds.</summary>
+    public bool SoundEnabled { get; init; } = true;
+
+    public NotificationSoundSettings LowBatterySound { get; init; } = new()
+    {
+        Kind = NotificationSoundKind.SystemExclamation
+    };
+
+    public NotificationSoundSettings CriticalBatterySound { get; init; } = new()
+    {
+        Kind = NotificationSoundKind.SystemHand
+    };
 }
 
 public sealed record ApplicationSettings
