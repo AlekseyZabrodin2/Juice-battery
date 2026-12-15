@@ -43,6 +43,76 @@ public sealed class LogitechBatteryProvider : IDeviceBatteryProvider
         return report.Devices;
     }
 
+    public async Task<DeviceBatteryInfo?> TryRefreshDeviceAsync(
+        string deviceId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
+        if (!deviceId.StartsWith("logitech:", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        await _pollGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            EnsureKnownDevicesLoaded();
+
+            var match = _slotCache.FirstOrDefault(entry =>
+                string.Equals(entry.Value.DeviceId, deviceId, StringComparison.Ordinal));
+            if (match.Value is null)
+            {
+                return null;
+            }
+
+            var receivers = _scanner.OpenReceivers(_softwareId);
+            try
+            {
+                var receiver = receivers.FirstOrDefault(item =>
+                    string.Equals(item.ReceiverKey, match.Key.ReceiverKey, StringComparison.Ordinal));
+                if (receiver is null)
+                {
+                    match.Value.InvalidateFeatureCache();
+                    return BuildFromCachedState(
+                        match.Value,
+                        DeviceConnectionState.Disconnected,
+                        BatteryStatus.NotAvailable);
+                }
+
+                var errorSource = _scanner.OpenReceiverErrorSource(receiver.DevicePath, _softwareId);
+                try
+                {
+                    var (deviceInfo, _) = await PollSlotAsync(
+                        receiver,
+                        errorSource,
+                        match.Key.SlotIndex,
+                        cancellationToken).ConfigureAwait(false);
+
+                    SaveKnownDevices();
+                    return deviceInfo ?? BuildFromCachedState(
+                        match.Value,
+                        DeviceConnectionState.Sleeping,
+                        BatteryStatus.NotAvailable);
+                }
+                finally
+                {
+                    await errorSource.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                foreach (var receiver in receivers)
+                {
+                    await receiver.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            _pollGate.Release();
+        }
+    }
+
     public async Task<LogitechDiagnosticReport> RunDiagnosticsAsync(
         CancellationToken cancellationToken = default)
     {

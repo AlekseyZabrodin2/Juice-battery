@@ -31,6 +31,9 @@ public sealed partial class DeviceCardViewModel : ObservableObject
     [ObservableProperty]
     private string _metaText = string.Empty;
 
+    [ObservableProperty]
+    private string _nextRefreshText = string.Empty;
+
     public void Update(DeviceBatteryInfo device)
     {
         DeviceId = device.DeviceId;
@@ -51,6 +54,8 @@ public sealed partial class DeviceCardViewModel : ObservableObject
 
         MetaText = $"Батарея: {DescribeStatus(device.Status)}  Обновлено: {device.LastUpdated.ToLocalTime():HH:mm:ss}";
     }
+
+    public void SetNextRefresh(string text) => NextRefreshText = text;
 
     private static string DescribeType(BatteryDeviceType type) => type switch
     {

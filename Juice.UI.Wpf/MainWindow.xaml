@@ -67,7 +67,6 @@
             <Setter Property="BorderBrush" Value="#444C56" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="ToolTip" Value="Обновить опрос" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -97,7 +96,8 @@
         <!--  Square tile per device: name and type on top, big percentage in the middle, state and time at the bottom.  -->
         <DataTemplate DataType="{x:Type vm:DeviceCardViewModel}">
             <Button
-                Command="{Binding DataContext.RefreshCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                Command="{Binding DataContext.RefreshDeviceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                CommandParameter="{Binding DeviceId}"
                 Style="{StaticResource DeviceCardButton}">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
@@ -142,7 +142,15 @@
                             FontSize="12"
                             Foreground="#B6BFC9"
                             Text="{Binding MetaText}"
-                            TextWrapping="Wrap" />
+                            TextWrapping="Wrap"
+                            Visibility="{Binding DataContext.ShowBatteryDetails, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            FontSize="12"
+                            Foreground="#B6BFC9"
+                            Text="{Binding NextRefreshText}"
+                            TextWrapping="Wrap"
+                            Visibility="{Binding DataContext.ShowNextRefreshCountdown, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
 
                     <TextBlock
