@@ -73,7 +73,7 @@ public static class TrayIconFactory
         int lowThreshold,
         int criticalThreshold)
     {
-        var brush = BrushFor(batteryLevel, connectionState, lowThreshold, criticalThreshold);
+        var brush = Theme.BatteryLevelBrush(batteryLevel, connectionState, lowThreshold, criticalThreshold);
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
@@ -172,30 +172,6 @@ public static class TrayIconFactory
                 context.DrawRoundedRectangle(null, pen, new Rect(16, 11, 32, 44), 5, 5);
                 break;
         }
-    }
-
-    private static Brush BrushFor(
-        int? batteryLevel,
-        DeviceConnectionState connectionState,
-        int lowThreshold,
-        int criticalThreshold)
-    {
-        if (connectionState != DeviceConnectionState.Connected || batteryLevel is not { } level)
-        {
-            return Theme.BatteryStale;
-        }
-
-        if (level <= criticalThreshold)
-        {
-            return Theme.StateDisconnected;
-        }
-
-        if (level <= lowThreshold)
-        {
-            return Theme.StateSleeping;
-        }
-
-        return Theme.StateConnected;
     }
 
     private static MemoryStream Encode(DrawingVisual visual)

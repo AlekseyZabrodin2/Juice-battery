@@ -73,7 +73,7 @@ public partial class TrayToolTipControl : UserControl
     private void AppendDevice(DeviceBatteryInfo device, int lowThreshold, int criticalThreshold)
     {
         var levelText = device.BatteryLevel is { } value ? $"{value}%" : "Н/Д";
-        var levelBrush = BrushFor(device, lowThreshold, criticalThreshold);
+        var levelBrush = Theme.BatteryLevelBrush(device.BatteryLevel, device.ConnectionState, lowThreshold, criticalThreshold);
 
         var label = device.ConnectionState switch
         {
@@ -95,26 +95,6 @@ public partial class TrayToolTipControl : UserControl
             Foreground = levelBrush,
             FontWeight = FontWeights.SemiBold
         });
-    }
-
-    private static Brush BrushFor(DeviceBatteryInfo device, int lowThreshold, int criticalThreshold)
-    {
-        if (device.ConnectionState != DeviceConnectionState.Connected || device.BatteryLevel is not { } level)
-        {
-            return Theme.BatteryStale;
-        }
-
-        if (level <= criticalThreshold)
-        {
-            return Theme.StateDisconnected;
-        }
-
-        if (level <= lowThreshold)
-        {
-            return Theme.StateSleeping;
-        }
-
-        return Theme.StateConnected;
     }
 
     private static Brush Frozen(string hex)

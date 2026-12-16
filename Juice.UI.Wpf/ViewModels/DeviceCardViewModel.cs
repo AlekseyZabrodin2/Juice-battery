@@ -34,15 +34,18 @@ public sealed partial class DeviceCardViewModel : ObservableObject
     [ObservableProperty]
     private string _nextRefreshText = string.Empty;
 
-    public void Update(DeviceBatteryInfo device)
+    public void Update(DeviceBatteryInfo device, int lowThreshold, int criticalThreshold)
     {
         DeviceId = device.DeviceId;
         Name = device.Name;
         Subtitle = $"{DescribeType(device.DeviceType)} · {DescribeConnection(device.ConnectionType)}";
 
         BatteryText = device.BatteryLevel is { } level ? $"{level}%" : "Н/Д";
-        var isLive = device.ConnectionState == DeviceConnectionState.Connected;
-        BatteryBrush = isLive ? Theme.BatteryActive : Theme.BatteryStale;
+        BatteryBrush = Theme.BatteryLevelBrush(
+            device.BatteryLevel,
+            device.ConnectionState,
+            lowThreshold,
+            criticalThreshold);
 
         (StateBrush, StateText) = device.ConnectionState switch
         {

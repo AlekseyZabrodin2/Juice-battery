@@ -78,6 +78,11 @@ public partial class MainWindow : Window
     private void Monitor_OnSnapshotChanged(object? sender, BatterySnapshot snapshot)
     {
         // Raised on a background thread.
-        _ = Dispatcher.InvokeAsync(() => _viewModel.ApplySnapshot(snapshot));
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            // Same thresholds as the tray icons, so card and tray colors always agree.
+            var monitoring = ((App)Application.Current).SettingsService.Current.Monitoring;
+            _viewModel.ApplySnapshot(snapshot, monitoring.LowBatteryThreshold, monitoring.CriticalBatteryThreshold);
+        });
     }
 }

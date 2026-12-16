@@ -67,7 +67,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Applies a monitoring snapshot. Must be called on the UI thread.</summary>
-    public void ApplySnapshot(BatterySnapshot snapshot)
+    public void ApplySnapshot(BatterySnapshot snapshot, int lowThreshold, int criticalThreshold)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
@@ -89,7 +89,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Devices.Add(card);
             }
 
-            card.Update(device);
+            card.Update(device, lowThreshold, criticalThreshold);
         }
 
         HasNoDevices = Devices.Count == 0;
