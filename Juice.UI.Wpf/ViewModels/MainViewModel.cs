@@ -71,7 +71,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        var present = snapshot.Devices.Select(d => d.DeviceId).ToHashSet(StringComparer.Ordinal);
+        var devices = snapshot.Devices;
+
+        var present = devices.Select(d => d.DeviceId).ToHashSet(StringComparer.Ordinal);
         for (var i = Devices.Count - 1; i >= 0; i--)
         {
             if (!present.Contains(Devices[i].DeviceId))
@@ -80,7 +82,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
         }
 
-        foreach (var device in snapshot.Devices)
+        foreach (var device in devices)
         {
             var card = Devices.FirstOrDefault(c => c.DeviceId == device.DeviceId);
             if (card is null)

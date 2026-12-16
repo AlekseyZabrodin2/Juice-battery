@@ -10,7 +10,8 @@ namespace Juice.UI.Wpf;
 public static class Theme
 {
     public static readonly Brush StateConnected = Frozen("#3FB950");
-    public static readonly Brush StateMedium = Frozen("#F0883E");
+    public static readonly Brush StateMedium = Frozen("#FF7A1A");
+    public static readonly Brush BatteryLow = Frozen("#FACC15");
     public static readonly Brush StateSleeping = Frozen("#D29922");
     public static readonly Brush StateDisconnected = Frozen("#F85149");
     public static readonly Brush StateUnknown = Frozen("#B6BFC9");
@@ -42,7 +43,7 @@ public static class Theme
 
         if (level <= lowThreshold)
         {
-            return StateSleeping;
+            return BatteryLow;
         }
 
         if (level <= HalfChargeLevel)
