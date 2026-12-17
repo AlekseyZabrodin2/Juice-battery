@@ -1,12 +1,13 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Juice.Core.Models;
 
 namespace Juice.UI.Wpf.Tray;
 
 /// <summary>
-/// Borderless translucent flyout shown near the tray icon for a fixed preview time.
+/// Borderless translucent flyout near the tray: hover preview, or pinned until the user unpins it.
 /// </summary>
 internal sealed class TrayFlyoutWindow : Window
 {
@@ -35,29 +36,135 @@ internal sealed class TrayFlyoutWindow : Window
         _closeTimer = new DispatcherTimer { Interval = PreviewDuration };
         _closeTimer.Tick += (_, _) =>
         {
+            if (IsPinned)
+            {
+                _closeTimer.Stop();
+                return;
+            }
+
             _closeTimer.Stop();
             _closedTick = Environment.TickCount64;
             Hide();
         };
+
+        _content.PinClicked += () => SetPinned(!IsPinned);
+        _content.DragMoveRequested += () =>
+        {
+            if (IsPinned)
+            {
+                try
+                {
+                    DragMove();
+                }
+                catch (InvalidOperationException)
+                {
+                    // DragMove requires a pressed left button; ignore races with click release.
+                }
+            }
+        };
+
+        MouseEnter += (_, _) =>
+        {
+            if (!IsPinned)
+            {
+                _closeTimer.Stop();
+            }
+        };
+
+        MouseLeave += (_, _) =>
+        {
+            if (!IsPinned && IsVisible)
+            {
+                _closeTimer.Stop();
+                _closeTimer.Start();
+            }
+        };
+
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && IsPinned)
+            {
+                SetPinned(false);
+                e.Handled = true;
+            }
+        };
     }
+
+    public bool IsPinned { get; private set; }
+
+    public event Action<bool>? PinChanged;
 
     public void Update(IReadOnlyList<DeviceBatteryInfo> devices, int lowThreshold, int criticalThreshold)
     {
         _content.Update(devices, lowThreshold, criticalThreshold);
     }
 
-    /// <summary>
-    /// Opens once near the cursor and closes automatically after 3 seconds.
-    /// Further hover events while it is open are ignored so it does not blink.
-    /// </summary>
-    public void ShowNearCursor()
+    public void SetPinned(bool pinned)
     {
-        if (IsVisible)
+        if (IsPinned == pinned)
+        {
+            if (pinned && !IsVisible)
+            {
+                ShowNearCursor(force: true);
+            }
+
+            return;
+        }
+
+        IsPinned = pinned;
+        _content.SetPinned(pinned);
+        _closeTimer.Stop();
+
+        if (pinned)
+        {
+            Focusable = true;
+            ShowActivated = true;
+            ShowNearCursor(force: true);
+            Activate();
+        }
+        else
+        {
+            Focusable = false;
+            ShowActivated = false;
+            _closedTick = Environment.TickCount64;
+            Hide();
+        }
+
+        PinChanged?.Invoke(pinned);
+    }
+
+    /// <summary>
+    /// Opens near the cursor. Preview mode auto-closes after a few seconds unless pinned.
+    /// </summary>
+    public void ShowNearCursor(bool force = false)
+    {
+        if (IsVisible && !force)
         {
             return;
         }
 
-        if (Environment.TickCount64 - _closedTick < ReopenCooldown.TotalMilliseconds)
+        if (!force && !IsPinned && Environment.TickCount64 - _closedTick < ReopenCooldown.TotalMilliseconds)
+        {
+            return;
+        }
+
+        PositionNearCursor();
+        Show();
+
+        if (IsPinned)
+        {
+            _closeTimer.Stop();
+            return;
+        }
+
+        _closeTimer.Stop();
+        _closeTimer.Start();
+    }
+
+    private void PositionNearCursor()
+    {
+        // Reposition only when opening/toggling pin — keep place while pinned content refreshes.
+        if (IsVisible && IsPinned)
         {
             return;
         }
@@ -75,10 +182,6 @@ internal sealed class TrayFlyoutWindow : Window
 
         Left = left;
         Top = top;
-        Show();
-
-        _closeTimer.Stop();
-        _closeTimer.Start();
     }
 
     private static void GetMonitorRects(POINT point, out RECT monitor, out RECT work)

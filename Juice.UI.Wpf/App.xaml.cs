@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Threading;
 using Juice.Core.Interfaces;
 using Juice.Core.Models;
 using Juice.Core.Services;
@@ -11,12 +12,15 @@ using Juice.Infrastructure.Logitech;
 using Juice.Infrastructure.Windows;
 using Juice.UI.Wpf.Diagnostics;
 using Juice.UI.Wpf.Logging;
+using Juice.UI.Wpf.Notifications;
 using Juice.UI.Wpf.Settings;
 using Juice.UI.Wpf.Tray;
+using Juice.UI.Wpf.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NLog;
 using NLog.Extensions.Logging;
+using Velopack;
 
 namespace Juice.UI.Wpf;
 
@@ -52,6 +56,10 @@ public partial class App : Application
     public ISettingsService SettingsService { get; private set; } = null!;
 
     private volatile BatteryAlertPolicy _alertPolicy = new();
+    private readonly NotificationSoundPlayer _soundPlayer = new();
+    private AppUpdateService _updates = null!;
+    private DispatcherTimer? _updateTimer;
+    private bool _checkingUpdates;
     private TrayController? _tray;
     private IBatteryMonitorService? _monitor;
     private IStartupRegistration? _startup;
@@ -60,6 +68,9 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        // VelopackApp.Build().Run() already ran in Program.Main, before this point.
+        _updates = new AppUpdateService();
+
         base.OnStartup(e);
 
         var diagOutIndex = Array.FindIndex(
@@ -171,7 +182,8 @@ public partial class App : Application
                 openSettings: OpenSettings,
                 exit: ExitFromTray,
                 notificationsEnabled: settings.Notifications.Enabled,
-                notificationsToggled: OnNotificationsToggled);
+                notificationsToggled: OnNotificationsToggled,
+                deviceIconToggled: OnDeviceIconToggled);
         }
         catch (Exception ex)
         {
@@ -180,10 +192,12 @@ public partial class App : Application
         }
 
         _monitor.Start();
+        StartUpdateSchedule();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _updateTimer?.Stop();
         if (_monitor is not null)
         {
             // Bounded wait: the monitor loop honours cancellation, but the UI thread must not hang on exit.
@@ -206,7 +220,11 @@ public partial class App : Application
             return;
         }
 
-        _settingsWindow = new SettingsWindow(SettingsService.Current, SaveSettingsAsync);
+        _settingsWindow = new SettingsWindow(
+            SettingsService.Current,
+            SaveSettingsAsync,
+            _updates,
+            DownloadAndRestartAsync);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();
         _settingsWindow.Activate();
@@ -228,6 +246,7 @@ public partial class App : Application
             : ShutdownMode.OnMainWindowClose;
 
         _tray?.SetNotificationsEnabled(settings.Notifications.Enabled);
+        _tray?.SetDeviceIconVisibility(settings.Application.TrayDeviceIcons ?? new TrayDeviceIconSettings());
 
         if (_monitor is not null)
         {
@@ -242,6 +261,13 @@ public partial class App : Application
         {
             LogManager.GetCurrentClassLogger().Error(ex, "Could not update the autostart entry");
         }
+
+        if (MainWindow is MainWindow mainWindow)
+        {
+            mainWindow.ApplyDisplaySettings(settings.Application);
+        }
+
+        ApplyUpdateSchedule(settings.Application.AutoCheckUpdates);
     }
 
     private static BatteryAlertPolicy CreatePolicy(AppSettings settings) => new(
@@ -281,6 +307,112 @@ public partial class App : Application
         }
     }
 
+    private async void OnDeviceIconToggled(string deviceId, bool visible)
+    {
+        var current = SettingsService.Current;
+        try
+        {
+            await SaveSettingsAsync(current with
+            {
+                Application = current.Application with
+                {
+                    TrayDeviceIcons = current.Application.TrayDeviceIcons.WithDeviceVisible(deviceId, visible)
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            LogManager.GetCurrentClassLogger().Error(ex, "Could not save tray device icon visibility");
+        }
+    }
+
+    private void StartUpdateSchedule()
+    {
+        if (!_updates.IsInstalled || !SettingsService.Current.Application.AutoCheckUpdates)
+        {
+            return;
+        }
+
+        _ = CheckUpdatesOnStartupAsync();
+        ApplyUpdateSchedule(enabled: true);
+    }
+
+    private void ApplyUpdateSchedule(bool enabled)
+    {
+        if (!_updates.IsInstalled || !enabled)
+        {
+            _updateTimer?.Stop();
+            _updateTimer = null;
+            return;
+        }
+
+        if (_updateTimer is not null)
+        {
+            return;
+        }
+
+        _updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(24) };
+        _updateTimer.Tick += async (_, _) => await CheckForUpdatesInBackgroundAsync();
+        _updateTimer.Start();
+    }
+
+    private async Task CheckUpdatesOnStartupAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(10));
+        await CheckForUpdatesInBackgroundAsync();
+    }
+
+    private async Task CheckForUpdatesInBackgroundAsync()
+    {
+        if (_checkingUpdates || !_updates.IsInstalled)
+        {
+            return;
+        }
+
+        _checkingUpdates = true;
+        try
+        {
+            var update = await _updates.CheckForUpdatesAsync();
+            if (update is null)
+            {
+                return;
+            }
+
+            var newVersion = update.TargetFullRelease.Version.ToString();
+            _tray?.ShowNotification(
+                "Доступно обновление Juice",
+                $"Вышла версия {newVersion}. Откройте «Настройки» → «О программе».",
+                critical: false);
+        }
+        catch (Exception ex)
+        {
+            LogManager.GetCurrentClassLogger().Error(ex, "Background update check failed");
+        }
+        finally
+        {
+            _checkingUpdates = false;
+        }
+    }
+
+    private async Task DownloadAndRestartAsync(UpdateInfo update, Action<int> progress)
+    {
+        await _updates.DownloadUpdatesAsync(update, progress);
+
+        // Release SingleInstance and tray icons before Update.exe restarts the new version.
+        IsShuttingDown = true;
+        _updateTimer?.Stop();
+        _singleInstance?.Dispose();
+        _singleInstance = null;
+        _tray?.Dispose();
+        _tray = null;
+        if (_monitor is not null)
+        {
+            await _monitor.StopAsync();
+        }
+
+        _updates.ApplyAndRestart(update);
+    }
+
     private void ExitFromTray()
     {
         IsShuttingDown = true;
@@ -295,11 +427,13 @@ public partial class App : Application
 
         _ = Dispatcher.InvokeAsync(() =>
         {
-            var monitoring = SettingsService.Current.Monitoring;
+            var settings = SettingsService.Current;
+            var monitoring = settings.Monitoring;
             _tray?.UpdateToolTip(
                 snapshot.Devices,
                 monitoring.LowBatteryThreshold,
-                monitoring.CriticalBatteryThreshold);
+                monitoring.CriticalBatteryThreshold,
+                settings.Application.TrayDeviceIcons);
 
             if (alerts.Count == 0 || _tray is null || !_tray.NotificationsEnabled)
             {
@@ -319,6 +453,7 @@ public partial class App : Application
                     critical ? "Критически низкий заряд" : "Низкий заряд",
                     $"{alert.DeviceName}: {alert.BatteryLevel}%",
                     critical);
+                _soundPlayer.Play(preferences, critical);
             }
         });
     }

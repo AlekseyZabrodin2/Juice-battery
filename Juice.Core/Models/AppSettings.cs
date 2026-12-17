@@ -1,3 +1,5 @@
+using Juice.Core.Enums;
+
 namespace Juice.Core.Models;
 
 /// <summary>User settings persisted to %LocalAppData%\Juice\settings.json. Structure follows ARCHITECTURE.md, section 8.</summary>
@@ -26,6 +28,19 @@ public sealed record NotificationSettings
     public bool NotifyLowBattery { get; init; } = true;
 
     public bool NotifyCriticalBattery { get; init; } = true;
+
+    /// <summary>Master switch for Juice-played notification sounds.</summary>
+    public bool SoundEnabled { get; init; } = true;
+
+    public NotificationSoundSettings LowBatterySound { get; init; } = new()
+    {
+        Kind = NotificationSoundKind.SystemExclamation
+    };
+
+    public NotificationSoundSettings CriticalBatterySound { get; init; } = new()
+    {
+        Kind = NotificationSoundKind.SystemHand
+    };
 }
 
 public sealed record ApplicationSettings
@@ -35,4 +50,57 @@ public sealed record ApplicationSettings
     public bool MinimizeToTray { get; init; } = true;
 
     public bool CloseToTray { get; init; } = true;
+
+    /// <summary>Show "Battery / Updated" line on device cards.</summary>
+    public bool ShowBatteryDetails { get; init; } = true;
+
+    /// <summary>Show "Updates in …" countdown on device cards.</summary>
+    public bool ShowNextRefreshCountdown { get; init; } = true;
+
+    /// <summary>Automatically check GitHub Releases on startup and every 24 hours.</summary>
+    public bool AutoCheckUpdates { get; init; } = true;
+
+    /// <summary>Which device-type glyphs appear in the notification area.</summary>
+    public TrayDeviceIconSettings TrayDeviceIcons { get; init; } = new();
+}
+
+/// <summary>Per-type tray icons next to the main Juice icon. Defaults: all on.</summary>
+public sealed record TrayDeviceIconSettings
+{
+    public bool Mouse { get; init; } = true;
+
+    public bool Keyboard { get; init; } = true;
+
+    public bool Headphones { get; init; } = true;
+
+    public bool Other { get; init; } = true;
+
+    /// <summary>DeviceIds explicitly hidden from the notification area via the tray icon context menu.</summary>
+    public IReadOnlyList<string> HiddenDeviceIds { get; init; } = Array.Empty<string>();
+
+    public bool IsEnabled(BatteryDeviceType type) => type switch
+    {
+        BatteryDeviceType.Mouse => Mouse,
+        BatteryDeviceType.Keyboard => Keyboard,
+        BatteryDeviceType.Headphones or BatteryDeviceType.Headset => Headphones,
+        BatteryDeviceType.Other => Other,
+        _ => false
+    };
+
+    public bool IsDeviceHidden(string deviceId) =>
+        HiddenDeviceIds.Contains(deviceId, StringComparer.Ordinal);
+
+    public TrayDeviceIconSettings WithDeviceVisible(string deviceId, bool visible)
+    {
+        var updated = HiddenDeviceIds
+            .Where(id => !string.Equals(id, deviceId, StringComparison.Ordinal))
+            .ToList();
+
+        if (!visible)
+        {
+            updated.Add(deviceId);
+        }
+
+        return this with { HiddenDeviceIds = updated };
+    }
 }

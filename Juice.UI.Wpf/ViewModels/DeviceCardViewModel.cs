@@ -31,15 +31,21 @@ public sealed partial class DeviceCardViewModel : ObservableObject
     [ObservableProperty]
     private string _metaText = string.Empty;
 
-    public void Update(DeviceBatteryInfo device)
+    [ObservableProperty]
+    private string _nextRefreshText = string.Empty;
+
+    public void Update(DeviceBatteryInfo device, int lowThreshold, int criticalThreshold)
     {
         DeviceId = device.DeviceId;
         Name = device.Name;
         Subtitle = $"{DescribeType(device.DeviceType)} · {DescribeConnection(device.ConnectionType)}";
 
         BatteryText = device.BatteryLevel is { } level ? $"{level}%" : "Н/Д";
-        var isLive = device.ConnectionState == DeviceConnectionState.Connected;
-        BatteryBrush = isLive ? Theme.BatteryActive : Theme.BatteryStale;
+        BatteryBrush = Theme.BatteryLevelBrush(
+            device.BatteryLevel,
+            device.ConnectionState,
+            lowThreshold,
+            criticalThreshold);
 
         (StateBrush, StateText) = device.ConnectionState switch
         {
@@ -49,8 +55,10 @@ public sealed partial class DeviceCardViewModel : ObservableObject
             _ => (Theme.StateUnknown, "Состояние неизвестно")
         };
 
-        MetaText = $"Батарея: {DescribeStatus(device.Status)}  ·  Обновлено: {device.LastUpdated.ToLocalTime():HH:mm:ss}";
+        MetaText = $"Батарея: {DescribeStatus(device.Status)}  Обновлено: {device.LastUpdated.ToLocalTime():HH:mm:ss}";
     }
+
+    public void SetNextRefresh(string text) => NextRefreshText = text;
 
     private static string DescribeType(BatteryDeviceType type) => type switch
     {

@@ -18,11 +18,17 @@ public partial class MainWindow : Window
         Theme.UseDarkTitleBar(this);
 
         _monitor = App.Services.GetRequiredService<IBatteryMonitorService>();
-        _viewModel = new MainViewModel(_monitor);
+        _viewModel = new MainViewModel(
+            _monitor,
+            ((App)Application.Current).SettingsService.Current.Application);
         DataContext = _viewModel;
 
         _monitor.SnapshotChanged += Monitor_OnSnapshotChanged;
     }
+
+    /// <summary>Applies card display toggles after settings are saved.</summary>
+    public void ApplyDisplaySettings(ApplicationSettings settings) =>
+        _viewModel.ApplyDisplaySettings(settings);
 
     /// <summary>Shows the window again after it was hidden to the tray.</summary>
     public void ShowFromTray()
@@ -65,12 +71,18 @@ public partial class MainWindow : Window
     protected override void OnClosed(EventArgs e)
     {
         _monitor.SnapshotChanged -= Monitor_OnSnapshotChanged;
+        _viewModel.Dispose();
         base.OnClosed(e);
     }
 
     private void Monitor_OnSnapshotChanged(object? sender, BatterySnapshot snapshot)
     {
         // Raised on a background thread.
-        _ = Dispatcher.InvokeAsync(() => _viewModel.ApplySnapshot(snapshot));
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            // Same thresholds as the tray icons, so card and tray colors always agree.
+            var monitoring = ((App)Application.Current).SettingsService.Current.Monitoring;
+            _viewModel.ApplySnapshot(snapshot, monitoring.LowBatteryThreshold, monitoring.CriticalBatteryThreshold);
+        });
     }
 }

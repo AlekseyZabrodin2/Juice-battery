@@ -16,6 +16,12 @@ public interface IBatteryMonitorService
     /// <summary>Runs one cycle now. Waits if another cycle is running.</summary>
     Task RefreshAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Refreshes one device by id. Providers that do not own the id are skipped.
+    /// If no provider claims the device, falls back to a full <see cref="RefreshAsync"/>.
+    /// </summary>
+    Task RefreshDeviceAsync(string deviceId, CancellationToken cancellationToken = default);
+
     /// <summary>Stops the periodic loop and waits for the current cycle to finish or be cancelled.</summary>
     Task StopAsync();
 

@@ -5,14 +5,51 @@
     Background="Transparent">
     <!--  No DropShadowEffect: it flickers on transparent layered windows.  -->
     <Border
-        Padding="14,10"
+        x:Name="RootBorder"
+        Padding="12,8"
         Background="#F21C2128"
         BorderBrush="#66FFFFFF"
         BorderThickness="1"
-        CornerRadius="10">
-        <TextBlock
-            x:Name="LineText"
-            FontSize="16"
-            TextWrapping="NoWrap" />
+        CornerRadius="10"
+        MouseLeftButtonDown="RootBorder_OnMouseLeftButtonDown">
+        <DockPanel LastChildFill="True">
+            <Button
+                x:Name="PinButton"
+                Width="28"
+                Height="28"
+                Margin="10,0,0,0"
+                Padding="0"
+                VerticalAlignment="Center"
+                Background="Transparent"
+                BorderThickness="0"
+                Click="PinButton_OnClick"
+                Cursor="Hand"
+                DockPanel.Dock="Right"
+                Focusable="False"
+                ToolTip="Закрепить панель">
+                <Grid Width="14" Height="14">
+                    <Viewbox Stretch="Uniform">
+                        <Grid Width="24" Height="24">
+                            <!-- Unpinned outline pin -->
+                            <Path
+                                x:Name="PinIconOutline"
+                                Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z"
+                                Fill="#B6BFC9" />
+                            <!-- Pinned filled pin -->
+                            <Path
+                                x:Name="PinIconFilled"
+                                Data="M16,12V4H17V2H7V4H8V12L6,14V16H11.2V22H12.8V16H18V14L16,12Z"
+                                Fill="#58A6FF"
+                                Visibility="Collapsed" />
+                        </Grid>
+                    </Viewbox>
+                </Grid>
+            </Button>
+            <TextBlock
+                x:Name="LineText"
+                VerticalAlignment="Center"
+                FontSize="16"
+                TextWrapping="NoWrap" />
+        </DockPanel>
     </Border>
 </UserControl>

@@ -54,6 +54,102 @@ public sealed class BluetoothBatteryProvider : IDeviceBatteryProvider
             return _knownDeviceStore is null ? current : RememberAndRestore(current);
         }, cancellationToken);
 
+    public Task<DeviceBatteryInfo?> TryRefreshDeviceAsync(
+        string deviceId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
+        if (!deviceId.StartsWith("bluetooth:", StringComparison.Ordinal))
+        {
+            return Task.FromResult<DeviceBatteryInfo?>(null);
+        }
+
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var nodes = _source.EnumerateNodes();
+            var current = BuildDevices(nodes, DateTimeOffset.UtcNow);
+            var live = current.FirstOrDefault(device =>
+                string.Equals(device.DeviceId, deviceId, StringComparison.Ordinal));
+
+            if (live is not null)
+            {
+                if (_knownDeviceStore is not null && live.BatteryLevel is not null)
+                {
+                    RememberSingle(live);
+                }
+
+                _logger.LogInformation("Bluetooth: refreshed {DeviceId} = {Level}%", deviceId, live.BatteryLevel);
+                return live;
+            }
+
+            if (_knownDeviceStore is null)
+            {
+                return null;
+            }
+
+            BluetoothKnownDeviceRecord? remembered;
+            try
+            {
+                remembered = _knownDeviceStore.Load()
+                    .FirstOrDefault(record => string.Equals(record.DeviceId, deviceId, StringComparison.Ordinal));
+            }
+            catch (IOException ex)
+            {
+                _logger.LogWarning(ex, "Bluetooth: could not read remembered devices for {DeviceId}", deviceId);
+                return null;
+            }
+
+            if (remembered is null)
+            {
+                return null;
+            }
+
+            return new DeviceBatteryInfo
+            {
+                DeviceId = remembered.DeviceId,
+                Name = remembered.Name,
+                DeviceType = remembered.DeviceType,
+                ConnectionType = BatteryConnectionType.Bluetooth,
+                ConnectionState = DeviceConnectionState.Disconnected,
+                BatteryLevel = remembered.BatteryLevel,
+                Status = BatteryStatus.NotAvailable,
+                LastUpdated = remembered.LastUpdated
+            };
+        }, cancellationToken);
+    }
+
+    private void RememberSingle(DeviceBatteryInfo device)
+    {
+        if (device.BatteryLevel is not { } level)
+        {
+            return;
+        }
+
+        try
+        {
+            var known = _knownDeviceStore!.Load().ToList();
+            var index = known.FindIndex(record =>
+                string.Equals(record.DeviceId, device.DeviceId, StringComparison.Ordinal));
+            var record = new BluetoothKnownDeviceRecord(
+                device.DeviceId, device.Name, level, device.LastUpdated, device.DeviceType);
+            if (index >= 0)
+            {
+                known[index] = record;
+            }
+            else
+            {
+                known.Add(record);
+            }
+
+            _knownDeviceStore.Save(known);
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning(ex, "Bluetooth: could not save remembered device {DeviceId}", device.DeviceId);
+        }
+    }
+
     /// <summary>Pure mapping from PnP nodes to devices. Devices without a battery property are not returned.</summary>
     public static IReadOnlyList<DeviceBatteryInfo> BuildDevices(IReadOnlyList<BluetoothPnpNode> nodes, DateTimeOffset now)
     {

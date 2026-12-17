@@ -61,8 +61,39 @@ public static class AppSettingsValidator
                 LowBatteryThreshold = low,
                 CriticalBatteryThreshold = critical
             },
-            Notifications = settings.Notifications ?? new NotificationSettings(),
-            Application = settings.Application ?? new ApplicationSettings()
+            Notifications = NormalizeNotifications(settings.Notifications),
+            Application = NormalizeApplication(settings.Application)
+        };
+    }
+
+    private static ApplicationSettings NormalizeApplication(ApplicationSettings? application)
+    {
+        var value = application ?? new ApplicationSettings();
+        var icons = value.TrayDeviceIcons ?? new TrayDeviceIconSettings();
+        var hidden = (icons.HiddenDeviceIds ?? Array.Empty<string>())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        return value with
+        {
+            TrayDeviceIcons = icons with { HiddenDeviceIds = hidden }
+        };
+    }
+
+    private static NotificationSettings NormalizeNotifications(NotificationSettings? notifications)
+    {
+        var value = notifications ?? new NotificationSettings();
+        return value with
+        {
+            LowBatterySound = value.LowBatterySound ?? new NotificationSoundSettings
+            {
+                Kind = NotificationSoundKind.SystemExclamation
+            },
+            CriticalBatterySound = value.CriticalBatterySound ?? new NotificationSoundSettings
+            {
+                Kind = NotificationSoundKind.SystemHand
+            }
         };
     }
 }

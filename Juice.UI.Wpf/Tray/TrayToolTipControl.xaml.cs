@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using Juice.Core.Enums;
 using Juice.Core.Models;
@@ -15,6 +16,29 @@ public partial class TrayToolTipControl : UserControl
     public TrayToolTipControl()
     {
         InitializeComponent();
+    }
+
+    public event Action? PinClicked;
+    public event Action? DragMoveRequested;
+
+    public void SetPinned(bool pinned)
+    {
+        PinIconOutline.Visibility = pinned ? Visibility.Collapsed : Visibility.Visible;
+        PinIconFilled.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
+        PinButton.ToolTip = pinned ? "Открепить панель" : "Закрепить панель";
+        RootBorder.Cursor = pinned ? Cursors.SizeAll : Cursors.Arrow;
+        RootBorder.ToolTip = pinned ? "Перетащите, чтобы переместить" : null;
+    }
+
+    private void RootBorder_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // Runs inside the TextBlock are not Visuals — do not walk VisualTreeHelper from OriginalSource.
+        if (PinButton.IsMouseOver)
+        {
+            return;
+        }
+
+        DragMoveRequested?.Invoke();
     }
 
     /// <summary>Rebuilds the one-line tip. Must be called on the UI thread.</summary>
@@ -41,10 +65,15 @@ public partial class TrayToolTipControl : UserControl
         }
     }
 
+    private void PinButton_OnClick(object sender, RoutedEventArgs e)
+    {
+        PinClicked?.Invoke();
+    }
+
     private void AppendDevice(DeviceBatteryInfo device, int lowThreshold, int criticalThreshold)
     {
         var levelText = device.BatteryLevel is { } value ? $"{value}%" : "Н/Д";
-        var levelBrush = BrushFor(device, lowThreshold, criticalThreshold);
+        var levelBrush = Theme.BatteryLevelBrush(device.BatteryLevel, device.ConnectionState, lowThreshold, criticalThreshold);
 
         var label = device.ConnectionState switch
         {
@@ -66,26 +95,6 @@ public partial class TrayToolTipControl : UserControl
             Foreground = levelBrush,
             FontWeight = FontWeights.SemiBold
         });
-    }
-
-    private static Brush BrushFor(DeviceBatteryInfo device, int lowThreshold, int criticalThreshold)
-    {
-        if (device.ConnectionState != DeviceConnectionState.Connected || device.BatteryLevel is not { } level)
-        {
-            return Theme.BatteryStale;
-        }
-
-        if (level <= criticalThreshold)
-        {
-            return Theme.StateDisconnected;
-        }
-
-        if (level <= lowThreshold)
-        {
-            return Theme.StateSleeping;
-        }
-
-        return Theme.StateConnected;
     }
 
     private static Brush Frozen(string hex)

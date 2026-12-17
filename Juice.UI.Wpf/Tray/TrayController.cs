@@ -2,21 +2,30 @@ using System.Windows.Controls;
 using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
+using Juice.Core.Enums;
 using Juice.Core.Models;
 
 namespace Juice.UI.Wpf.Tray;
 
 /// <summary>
-/// Notification area icon with a context menu. Closing the main window hides it here instead of exiting.
+/// Notification area: main Juice icon (menu + flyout) plus one icon per device.
+/// Device icons are glyphs only; color encodes battery level.
 /// </summary>
 public sealed class TrayController : IDisposable
 {
     private readonly TaskbarIcon _icon;
     private readonly MenuItem _notificationsItem;
+    private readonly MenuItem _pinItem;
     private readonly TrayFlyoutWindow _flyout = new();
-    private IReadOnlyList<DeviceBatteryInfo> _devices = Array.Empty<DeviceBatteryInfo>();
-    private int _lowThreshold = 20;
-    private int _criticalThreshold = 10;
+    private readonly Action _openWindow;
+    private readonly Action _exit;
+    private readonly Action<string, bool> _deviceIconToggled;
+    private readonly Dictionary<string, TrayDeviceIconSlot> _deviceIcons = new();
+    private IReadOnlyList<DeviceBatteryInfo> _lastDevices = Array.Empty<DeviceBatteryInfo>();
+    private int _lastLowThreshold = 20;
+    private int _lastCriticalThreshold = 10;
+    private TrayDeviceIconSettings _iconVisibility = new();
+    private bool _disposed;
 
     public TrayController(
         Action openWindow,
@@ -24,9 +33,13 @@ public sealed class TrayController : IDisposable
         Action openSettings,
         Action exit,
         bool notificationsEnabled,
-        Action<bool> notificationsToggled)
+        Action<bool> notificationsToggled,
+        Action<string, bool> deviceIconToggled)
     {
         ArgumentNullException.ThrowIfNull(notificationsToggled);
+        _openWindow = openWindow ?? throw new ArgumentNullException(nameof(openWindow));
+        _exit = exit ?? throw new ArgumentNullException(nameof(exit));
+        _deviceIconToggled = deviceIconToggled ?? throw new ArgumentNullException(nameof(deviceIconToggled));
 
         _notificationsItem = new MenuItem
         {
@@ -36,9 +49,20 @@ public sealed class TrayController : IDisposable
         };
         _notificationsItem.Click += (_, _) => notificationsToggled(_notificationsItem.IsChecked);
 
+        _pinItem = new MenuItem
+        {
+            Header = "Закрепить панель заряда",
+            IsCheckable = true,
+            IsChecked = false
+        };
+        _pinItem.Click += (_, _) => _flyout.SetPinned(_pinItem.IsChecked);
+
+        _flyout.PinChanged += pinned => _pinItem.IsChecked = pinned;
+
         var menu = new ContextMenu();
         menu.Items.Add(new MenuItem { Header = "Открыть", Command = new RelayCommand(openWindow) });
-        menu.Items.Add(new MenuItem { Header = "Обновить сейчас", Command = new RelayCommand(refresh) });
+        menu.Items.Add(new MenuItem { Header = "Опросить устройства", Command = new RelayCommand(refresh) });
+        menu.Items.Add(_pinItem);
         menu.Items.Add(_notificationsItem);
         menu.Items.Add(new MenuItem { Header = "Настройки...", Command = new RelayCommand(openSettings) });
         menu.Items.Add(new Separator());
@@ -46,11 +70,17 @@ public sealed class TrayController : IDisposable
 
         _icon = new TaskbarIcon
         {
+            // Unique Id required when the app hosts more than one tray icon.
+            Id = TrayIconId.Main,
+            CustomName = "Juice",
             // Empty: the colored flyout replaces the native shell tip entirely.
             ToolTipText = string.Empty,
             Icon = TrayIconFactory.CreateIcon(),
             ContextMenu = menu,
-            DoubleClickCommand = new RelayCommand(openWindow)
+            // Single click toggles the pinned device strip; double-click opens the main window.
+            LeftClickCommand = new RelayCommand(TogglePinnedFlyout),
+            DoubleClickCommand = new RelayCommand(openWindow),
+            NoLeftClickDelay = false
         };
 
         _icon.TrayIcon.UseStandardTooltip = false;
@@ -69,18 +99,37 @@ public sealed class TrayController : IDisposable
         _notificationsItem.IsChecked = enabled;
     }
 
-    /// <summary>Refreshes the colored flyout. Must be called on the UI thread.</summary>
+    /// <summary>Refreshes the flyout and per-device tray icons. Must be called on the UI thread.</summary>
     public void UpdateToolTip(
         IReadOnlyList<DeviceBatteryInfo> devices,
         int lowThreshold = 20,
-        int criticalThreshold = 10)
+        int criticalThreshold = 10,
+        TrayDeviceIconSettings? iconVisibility = null)
     {
         ArgumentNullException.ThrowIfNull(devices);
+        ObjectDisposedException.ThrowIf(_disposed, this);
 
-        _devices = devices;
-        _lowThreshold = lowThreshold;
-        _criticalThreshold = criticalThreshold;
+        _lastDevices = devices;
+        _lastLowThreshold = lowThreshold;
+        _lastCriticalThreshold = criticalThreshold;
+
+        if (iconVisibility is not null)
+        {
+            _iconVisibility = iconVisibility;
+        }
+
         _flyout.Update(devices, lowThreshold, criticalThreshold);
+        SyncDeviceIcons(devices, lowThreshold, criticalThreshold);
+    }
+
+    /// <summary>Applies which device type icons are visible without waiting for the next poll.</summary>
+    public void SetDeviceIconVisibility(TrayDeviceIconSettings visibility)
+    {
+        ArgumentNullException.ThrowIfNull(visibility);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        _iconVisibility = visibility;
+        SyncDeviceIcons(_lastDevices, _lastLowThreshold, _lastCriticalThreshold);
     }
 
     public void ShowNotification(string title, string message, bool critical)
@@ -93,12 +142,148 @@ public sealed class TrayController : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
         _flyout.Close();
+
+        foreach (var slot in _deviceIcons.Values)
+        {
+            slot.Dispose();
+        }
+
+        _deviceIcons.Clear();
         _icon.Dispose();
+    }
+
+    private void SyncDeviceIcons(
+        IReadOnlyList<DeviceBatteryInfo> devices,
+        int lowThreshold,
+        int criticalThreshold)
+    {
+        // One tray icon per device (two mice = two icons). Filtered by per-type settings and per-device hides.
+        var visible = devices
+            .Select(d => (Type: NormalizeType(d.DeviceType), Device: d))
+            .Where(x => x.Type is not BatteryDeviceType.Unknown
+                && _iconVisibility.IsEnabled(x.Type)
+                && !_iconVisibility.IsDeviceHidden(x.Device.DeviceId))
+            .OrderBy(x => TypeSortKey(x.Type))
+            .ThenBy(x => x.Device.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(x => x.Device.DeviceId, StringComparer.Ordinal)
+            .ToList();
+
+        var keep = visible.Select(x => x.Device.DeviceId).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var deviceId in _deviceIcons.Keys.Where(id => !keep.Contains(id)).ToList())
+        {
+            _deviceIcons[deviceId].Dispose();
+            _deviceIcons.Remove(deviceId);
+        }
+
+        foreach (var (type, device) in visible)
+        {
+            if (!_deviceIcons.TryGetValue(device.DeviceId, out var slot))
+            {
+                slot = new TrayDeviceIconSlot(
+                    device.DeviceId,
+                    type,
+                    openWindow: _openWindow,
+                    leftClick: TogglePinnedFlyout,
+                    contextMenu: CreateDeviceContextMenu());
+                _deviceIcons[device.DeviceId] = slot;
+            }
+
+            slot.Update(
+                BuildDeviceTooltip(device),
+                device.BatteryLevel,
+                device.ConnectionState,
+                lowThreshold,
+                criticalThreshold);
+        }
+    }
+
+    /// <summary>Headset uses the same tray glyph and settings toggle as headphones.</summary>
+    private static BatteryDeviceType NormalizeType(BatteryDeviceType type) => type switch
+    {
+        BatteryDeviceType.Headset => BatteryDeviceType.Headphones,
+        _ => type
+    };
+
+    private static string BuildDeviceTooltip(DeviceBatteryInfo device)
+    {
+        var level = device.BatteryLevel is { } value ? $"{value}%" : "Н/Д";
+        return $"{device.Name}: {level}";
+    }
+
+    private static int TypeSortKey(BatteryDeviceType type) => type switch
+    {
+        BatteryDeviceType.Mouse => 0,
+        BatteryDeviceType.Keyboard => 1,
+        BatteryDeviceType.Headphones => 2,
+        BatteryDeviceType.Other => 3,
+        _ => 4
+    };
+
+    private ContextMenu CreateDeviceContextMenu()
+    {
+        var menu = new ContextMenu();
+        menu.Opened += (_, _) => PopulateDeviceContextMenu(menu);
+        return menu;
+    }
+
+    private void PopulateDeviceContextMenu(ContextMenu menu)
+    {
+        menu.Items.Clear();
+
+        var ordered = _lastDevices
+            .OrderBy(d => TypeSortKey(NormalizeType(d.DeviceType)))
+            .ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(d => d.DeviceId, StringComparer.Ordinal)
+            .ToList();
+
+        if (ordered.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "Устройства не найдены", IsEnabled = false });
+        }
+        else
+        {
+            foreach (var device in ordered)
+            {
+                var level = device.BatteryLevel is { } value ? $"{value}%" : "Н/Д";
+                var typeEnabled = _iconVisibility.IsEnabled(NormalizeType(device.DeviceType));
+                var item = new MenuItem
+                {
+                    Header = $"{device.Name} ({level})",
+                    IsCheckable = true,
+                    IsChecked = typeEnabled && !_iconVisibility.IsDeviceHidden(device.DeviceId),
+                    IsEnabled = typeEnabled
+                };
+
+                var deviceId = device.DeviceId;
+                item.Click += (_, _) => _deviceIconToggled(deviceId, item.IsChecked);
+                menu.Items.Add(item);
+            }
+        }
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = "Выход", Command = new RelayCommand(_exit) });
+    }
+
+    private void TogglePinnedFlyout()
+    {
+        _flyout.SetPinned(!_flyout.IsPinned);
     }
 
     private void ShowFlyout()
     {
+        if (_flyout.IsPinned)
+        {
+            return;
+        }
+
         // Content is refreshed from UpdateToolTip; rebuilding here on every mouse-move caused flicker.
         _flyout.ShowNearCursor();
     }

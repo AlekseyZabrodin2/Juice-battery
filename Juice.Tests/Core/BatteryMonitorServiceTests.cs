@@ -171,6 +171,69 @@ public sealed class BatteryMonitorServiceTests
     }
 
     [Fact]
+    public async Task RefreshDeviceAsync_UpdatesOnlyClaimedDevice_AndKeepsOthers()
+    {
+        var logitechCalls = 0;
+        var bluetoothCalls = 0;
+        var logitech = new FakeProvider(
+            _ =>
+            {
+                logitechCalls++;
+                return Task.FromResult(Devices(Device("logitech:sn:1", 80)));
+            },
+            (id, _) =>
+            {
+                logitechCalls++;
+                return Task.FromResult<DeviceBatteryInfo?>(
+                    string.Equals(id, "logitech:sn:1", StringComparison.Ordinal)
+                        ? Device("logitech:sn:1", 55)
+                        : null);
+            });
+        var bluetooth = new FakeProvider(
+            _ =>
+            {
+                bluetoothCalls++;
+                return Task.FromResult(Devices(Device("bluetooth:AA", 90)));
+            },
+            (_, _) =>
+            {
+                bluetoothCalls++;
+                return Task.FromResult<DeviceBatteryInfo?>(null);
+            });
+        var service = new BatteryMonitorService(new IDeviceBatteryProvider[] { logitech, bluetooth });
+
+        await service.RefreshAsync();
+        await service.RefreshDeviceAsync("logitech:sn:1");
+
+        var snapshot = service.Current!;
+        Assert.Equal(55, snapshot.Devices.Single(d => d.DeviceId == "logitech:sn:1").BatteryLevel);
+        Assert.Equal(90, snapshot.Devices.Single(d => d.DeviceId == "bluetooth:AA").BatteryLevel);
+        Assert.Equal(2, logitechCalls);
+        // Bluetooth is not asked again once Logitech claims the device.
+        Assert.Equal(1, bluetoothCalls);
+    }
+
+    [Fact]
+    public async Task RefreshDeviceAsync_FallsBackToFullRefresh_WhenNoProviderClaimsDevice()
+    {
+        var fullCalls = 0;
+        var provider = new FakeProvider(
+            _ =>
+            {
+                fullCalls++;
+                return Task.FromResult(Devices(Device("logitech:sn:1", fullCalls == 1 ? 80 : 70)));
+            },
+            (_, _) => Task.FromResult<DeviceBatteryInfo?>(null));
+        var service = new BatteryMonitorService(new IDeviceBatteryProvider[] { provider });
+
+        await service.RefreshAsync();
+        await service.RefreshDeviceAsync("logitech:unknown");
+
+        Assert.Equal(70, Assert.Single(service.Current!.Devices).BatteryLevel);
+        Assert.Equal(2, fullCalls);
+    }
+
+    [Fact]
     public void Constructor_RejectsNonPositiveInterval()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() =>
@@ -203,10 +266,17 @@ public sealed class BatteryMonitorServiceTests
         LastUpdated = updated ?? DateTimeOffset.UtcNow
     };
 
-    private sealed class FakeProvider(Func<CancellationToken, Task<IReadOnlyList<DeviceBatteryInfo>>> getDevices)
+    private sealed class FakeProvider(
+        Func<CancellationToken, Task<IReadOnlyList<DeviceBatteryInfo>>> getDevices,
+        Func<string, CancellationToken, Task<DeviceBatteryInfo?>>? tryRefresh = null)
         : IDeviceBatteryProvider
     {
         public Task<IReadOnlyList<DeviceBatteryInfo>> GetDevicesAsync(CancellationToken cancellationToken = default) =>
             getDevices(cancellationToken);
+
+        public Task<DeviceBatteryInfo?> TryRefreshDeviceAsync(
+            string deviceId,
+            CancellationToken cancellationToken = default) =>
+            tryRefresh?.Invoke(deviceId, cancellationToken) ?? Task.FromResult<DeviceBatteryInfo?>(null);
     }
 }

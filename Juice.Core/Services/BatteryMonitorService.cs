@@ -156,34 +156,120 @@ public sealed class BatteryMonitorService : IBatteryMonitorService
         await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var outcomes = await Task.WhenAll(
-                    _providers.Select(provider => QueryProviderAsync(provider, cancellationToken)))
-                .ConfigureAwait(false);
-
-            var errors = new List<string>();
-            for (var i = 0; i < outcomes.Length; i++)
-            {
-                if (outcomes[i].Devices is { } devices)
-                {
-                    _lastKnown[i] = devices;
-                }
-
-                if (outcomes[i].Error is { } error)
-                {
-                    errors.Add(error);
-                }
-            }
-
-            var snapshot = new BatterySnapshot(DateTimeOffset.UtcNow, Merge(_lastKnown), errors);
-            _current = snapshot;
-            _logger.LogDebug("Cycle finished: {Devices} device(s), {Errors} provider error(s)", snapshot.Devices.Count, errors.Count);
-
-            Publish(snapshot);
+            await RefreshAllCoreAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _refreshGate.Release();
         }
+    }
+
+    public async Task RefreshDeviceAsync(string deviceId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
+
+        await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            for (var i = 0; i < _providers.Count; i++)
+            {
+                var provider = _providers[i];
+                DeviceBatteryInfo? device;
+                try
+                {
+                    using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    timeoutCts.CancelAfter(_providerTimeout);
+                    device = await provider.TryRefreshDeviceAsync(deviceId, timeoutCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (OperationCanceledException)
+                {
+                    _logger.LogWarning(
+                        "Single-device refresh timed out for {DeviceId} via {Provider}",
+                        deviceId,
+                        provider.GetType().Name);
+                    continue;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Single-device refresh failed for {DeviceId} via {Provider}",
+                        deviceId,
+                        provider.GetType().Name);
+                    continue;
+                }
+
+                if (device is null)
+                {
+                    continue;
+                }
+
+                _lastKnown[i] = UpsertDevice(_lastKnown[i], device);
+                var snapshot = new BatterySnapshot(DateTimeOffset.UtcNow, Merge(_lastKnown), Array.Empty<string>());
+                _current = snapshot;
+                _logger.LogDebug("Single-device refresh finished for {DeviceId}", deviceId);
+                Publish(snapshot);
+                return;
+            }
+
+            _logger.LogInformation(
+                "No provider claimed {DeviceId}; falling back to a full refresh",
+                deviceId);
+            await RefreshAllCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _refreshGate.Release();
+        }
+    }
+
+    private async Task RefreshAllCoreAsync(CancellationToken cancellationToken)
+    {
+        var outcomes = await Task.WhenAll(
+                _providers.Select(provider => QueryProviderAsync(provider, cancellationToken)))
+            .ConfigureAwait(false);
+
+        var errors = new List<string>();
+        for (var i = 0; i < outcomes.Length; i++)
+        {
+            if (outcomes[i].Devices is { } devices)
+            {
+                _lastKnown[i] = devices;
+            }
+
+            if (outcomes[i].Error is { } error)
+            {
+                errors.Add(error);
+            }
+        }
+
+        var snapshot = new BatterySnapshot(DateTimeOffset.UtcNow, Merge(_lastKnown), errors);
+        _current = snapshot;
+        _logger.LogDebug("Cycle finished: {Devices} device(s), {Errors} provider error(s)", snapshot.Devices.Count, errors.Count);
+
+        Publish(snapshot);
+    }
+
+    private static IReadOnlyList<DeviceBatteryInfo> UpsertDevice(
+        IReadOnlyList<DeviceBatteryInfo> existing,
+        DeviceBatteryInfo device)
+    {
+        var list = existing.ToList();
+        var index = list.FindIndex(item => string.Equals(item.DeviceId, device.DeviceId, StringComparison.Ordinal));
+        if (index >= 0)
+        {
+            list[index] = device;
+        }
+        else
+        {
+            list.Add(device);
+        }
+
+        return list;
     }
 
     private async Task RunLoopAsync(TimeSpan interval, CancellationToken cancellationToken)
