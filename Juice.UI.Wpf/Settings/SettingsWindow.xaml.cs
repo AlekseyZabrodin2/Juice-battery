@@ -3,14 +3,19 @@ using System.Windows.Controls;
 using Juice.Core.Models;
 using Juice.Core.Services;
 using Juice.UI.Wpf.Notifications;
+using Juice.UI.Wpf.Updates;
 using Microsoft.Win32;
+using Velopack;
 
 namespace Juice.UI.Wpf.Settings;
 
 public partial class SettingsWindow : Window
 {
     private readonly Func<AppSettings, Task> _save;
+    private readonly AppUpdateService _updates;
+    private readonly Func<UpdateInfo, Action<int>, Task> _installUpdate;
     private readonly List<IntervalOption> _intervals = new();
+    private UpdateInfo? _pendingUpdate;
     private readonly IReadOnlyList<NotificationSoundCatalog.SoundChoiceItem> _soundChoices =
         NotificationSoundCatalog.BuildChoices();
     private readonly NotificationSoundPlayer _soundPlayer = new();
@@ -19,13 +24,20 @@ public partial class SettingsWindow : Window
     private string? _criticalCustomPath;
     private IReadOnlyList<string> _hiddenTrayDeviceIds = Array.Empty<string>();
 
-    public SettingsWindow(AppSettings current, Func<AppSettings, Task> save)
+    public SettingsWindow(
+        AppSettings current,
+        Func<AppSettings, Task> save,
+        AppUpdateService updates,
+        Func<UpdateInfo, Action<int>, Task> installUpdate)
     {
         ArgumentNullException.ThrowIfNull(current);
         _save = save ?? throw new ArgumentNullException(nameof(save));
+        _updates = updates ?? throw new ArgumentNullException(nameof(updates));
+        _installUpdate = installUpdate ?? throw new ArgumentNullException(nameof(installUpdate));
 
         InitializeComponent();
         Theme.UseDarkTitleBar(this);
+        VersionText.Text = $"Версия {_updates.CurrentVersion}";
         FillIntervals(current.Monitoring.RefreshIntervalSeconds);
         FillSoundBoxes();
         Load(current);
@@ -79,6 +91,8 @@ public partial class SettingsWindow : Window
         TrayIconHeadphonesBox.IsChecked = trayIcons.Headphones;
         TrayIconOtherBox.IsChecked = trayIcons.Other;
         _hiddenTrayDeviceIds = trayIcons.HiddenDeviceIds;
+        AutoCheckUpdatesBox.IsChecked = settings.Application.AutoCheckUpdates;
+        RefreshAutoUpdateLabel();
 
         StartWithWindowsBox.IsChecked = settings.Application.StartWithWindows;
         MinimizeToTrayBox.IsChecked = settings.Application.MinimizeToTray;
@@ -125,6 +139,7 @@ public partial class SettingsWindow : Window
                 CloseToTray = CloseToTrayBox.IsChecked == true,
                 ShowBatteryDetails = ShowBatteryDetailsBox.IsChecked == true,
                 ShowNextRefreshCountdown = ShowNextRefreshCountdownBox.IsChecked == true,
+                AutoCheckUpdates = AutoCheckUpdatesBox.IsChecked == true,
                 TrayDeviceIcons = new TrayDeviceIconSettings
                 {
                     Mouse = TrayIconMouseBox.IsChecked == true,
@@ -326,6 +341,114 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             ErrorText.Text = $"Не удалось сохранить настройки: {ex.Message}";
+        }
+    }
+
+    private void AutoCheckUpdatesBox_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        RefreshAutoUpdateLabel();
+    }
+
+    private void RefreshAutoUpdateLabel()
+    {
+        AutoCheckUpdatesLabelText.Text = AutoCheckUpdatesBox.IsChecked == true
+            ? "Автопроверка обновлений"
+            : "Ручная проверка обновлений";
+    }
+
+    private async void CheckUpdates_OnClick(object sender, RoutedEventArgs e)
+    {
+        _pendingUpdate = null;
+        InstallUpdateButton.Visibility = Visibility.Collapsed;
+
+        if (!_updates.IsInstalled)
+        {
+            ShowUpdateStatus(
+                "Обновление недоступно",
+                $"Текущая версия: {_updates.CurrentVersion}. Чтобы получать обновления автоматически, установите Juice через установщик.",
+                Theme.BatteryStale);
+            return;
+        }
+
+        CheckUpdatesButton.IsEnabled = false;
+        ShowUpdateStatus("Проверка обновлений...", null, Theme.StateUnknown);
+
+        try
+        {
+            var update = await _updates.CheckForUpdatesAsync();
+            if (update is null)
+            {
+                ShowUpdateStatus(
+                    $"Установлена последняя версия ({_updates.CurrentVersion})",
+                    null,
+                    Theme.StateConnected);
+                return;
+            }
+
+            _pendingUpdate = update;
+            var newVersion = update.TargetFullRelease.Version.ToString();
+            ShowUpdateStatus(
+                $"Доступна новая версия Juice {newVersion}",
+                $"Текущая версия: {_updates.CurrentVersion}. Нажмите кнопку ниже, чтобы скачать обновление и перезапустить приложение.",
+                Theme.StateMedium);
+            InstallUpdateButton.Visibility = Visibility.Visible;
+        }
+        catch (Exception ex)
+        {
+            ShowUpdateStatus("Не удалось проверить обновления", ex.Message, Theme.StateDisconnected);
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+        }
+    }
+
+    private async void InstallUpdate_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (_pendingUpdate is null)
+        {
+            return;
+        }
+
+        CheckUpdatesButton.IsEnabled = false;
+        InstallUpdateButton.IsEnabled = false;
+        ShowUpdateStatus("Скачивание обновления...", "0%", Theme.StateUnknown);
+
+        try
+        {
+            await _installUpdate(_pendingUpdate, progress =>
+            {
+                _ = Dispatcher.InvokeAsync(() => UpdateStatusDetail.Text = $"{progress}%");
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowUpdateStatus("Не удалось установить обновление", ex.Message, Theme.StateDisconnected);
+            CheckUpdatesButton.IsEnabled = true;
+            InstallUpdateButton.IsEnabled = true;
+        }
+    }
+
+    private void ShowUpdateStatus(string title, string? detail, System.Windows.Media.Brush titleBrush)
+    {
+        UpdateStatusCard.Visibility = Visibility.Visible;
+        UpdateStatusTitle.Text = title;
+        UpdateStatusTitle.Foreground = titleBrush;
+
+        if (string.IsNullOrWhiteSpace(detail))
+        {
+            UpdateStatusDetail.Visibility = Visibility.Collapsed;
+            UpdateStatusDetail.Text = string.Empty;
+        }
+        else
+        {
+            UpdateStatusDetail.Text = detail;
+            UpdateStatusDetail.Visibility = Visibility.Visible;
         }
     }
 

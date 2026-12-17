@@ -372,6 +372,90 @@
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
+
+                    <TabItem Header="О программе">
+                        <ScrollViewer Padding="0,12,8,0" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <TextBlock
+                                    Margin="0,0,0,4"
+                                    FontSize="20"
+                                    FontWeight="Bold"
+                                    Text="Juice" />
+                                <TextBlock
+                                    x:Name="VersionText"
+                                    Margin="0,12"
+                                    FontSize="14"
+                                    Foreground="#8B949E" />
+                                <TextBlock
+                                    Margin="0,0,0,20"
+                                    FontSize="13"
+                                    Foreground="#C9D1D9"
+                                    Text="Утилита для отслеживания уровня заряда беспроводных устройств (мыши, клавиатуры, наушники) в трее Windows с уведомлениями о низком заряде."
+                                    TextWrapping="Wrap" />
+
+                                <TextBlock
+                                    Margin="0,10"
+                                    FontSize="15"
+                                    FontWeight="SemiBold"
+                                    Text="Обновления" />
+
+                                <StackPanel Margin="0,14" Orientation="Horizontal">
+                                    <CheckBox
+                                        x:Name="AutoCheckUpdatesBox"
+                                        VerticalAlignment="Center"
+                                        Checked="AutoCheckUpdatesBox_OnChanged"
+                                        Style="{StaticResource ToggleSwitchStyle}"
+                                        Unchecked="AutoCheckUpdatesBox_OnChanged" />
+                                    <TextBlock
+                                        x:Name="AutoCheckUpdatesLabelText"
+                                        Margin="10,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Text="Автопроверка обновлений" />
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,0,12" Orientation="Horizontal">
+                                    <Button
+                                        x:Name="CheckUpdatesButton"
+                                        Padding="14,6"
+                                        Click="CheckUpdates_OnClick"
+                                        Content="Проверить обновления" />
+                                </StackPanel>
+
+                                <Border
+                                    x:Name="UpdateStatusCard"
+                                    Padding="12,10"
+                                    Background="#161B22"
+                                    BorderBrush="#30363D"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock
+                                            x:Name="UpdateStatusTitle"
+                                            FontSize="13"
+                                            FontWeight="SemiBold"
+                                            TextWrapping="Wrap" />
+                                        <TextBlock
+                                            x:Name="UpdateStatusDetail"
+                                            Margin="0,4,0,0"
+                                            FontSize="12"
+                                            Foreground="#8B949E"
+                                            TextWrapping="Wrap"
+                                            Visibility="Collapsed" />
+                                        <Button
+                                            x:Name="InstallUpdateButton"
+                                            Margin="0,10,0,0"
+                                            Padding="14,6"
+                                            HorizontalAlignment="Left"
+                                            Click="InstallUpdate_OnClick"
+                                            Content="Скачать и перезапустить"
+                                            FontWeight="SemiBold"
+                                            Visibility="Collapsed" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
                 </TabControl>
 
                 <TextBlock
