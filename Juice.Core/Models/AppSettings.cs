@@ -57,6 +57,9 @@ public sealed record ApplicationSettings
     /// <summary>Show "Updates in …" countdown on device cards.</summary>
     public bool ShowNextRefreshCountdown { get; init; } = true;
 
+    /// <summary>Automatically check GitHub Releases on startup and every 24 hours.</summary>
+    public bool AutoCheckUpdates { get; init; } = true;
+
     /// <summary>Which device-type glyphs appear in the notification area.</summary>
     public TrayDeviceIconSettings TrayDeviceIcons { get; init; } = new();
 }
