@@ -102,19 +102,21 @@
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
                         <TextBlock
-                            MaxHeight="40"
+                            MaxHeight="46"
                             FontSize="14"
                             FontWeight="SemiBold"
                             Foreground="#E6EDF3"
                             Text="{Binding Name}"
                             TextTrimming="CharacterEllipsis"
-                            TextWrapping="Wrap" />
+                            TextWrapping="Wrap"
+                            ToolTip="{Binding Name}" />
                         <TextBlock
                             Margin="0,2,0,0"
                             FontSize="12"
                             Foreground="#B6BFC9"
                             Text="{Binding Subtitle}"
-                            TextWrapping="Wrap" />
+                            TextTrimming="CharacterEllipsis"
+                            TextWrapping="NoWrap" />
                     </StackPanel>
 
                     <StackPanel DockPanel.Dock="Bottom">
@@ -153,13 +155,18 @@
                             Visibility="{Binding DataContext.ShowNextRefreshCountdown, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
                     </StackPanel>
 
-                    <TextBlock
+                    <!--  Shrinks the big percentage only when the name/subtitle leave too little room.  -->
+                    <Viewbox
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
-                        FontSize="36"
-                        FontWeight="Bold"
-                        Foreground="{Binding BatteryBrush}"
-                        Text="{Binding BatteryText}" />
+                        Stretch="Uniform"
+                        StretchDirection="DownOnly">
+                        <TextBlock
+                            FontSize="36"
+                            FontWeight="Bold"
+                            Foreground="{Binding BatteryBrush}"
+                            Text="{Binding BatteryText}" />
+                    </Viewbox>
                 </DockPanel>
             </Button>
         </DataTemplate>

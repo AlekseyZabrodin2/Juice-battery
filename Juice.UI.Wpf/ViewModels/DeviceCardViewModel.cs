@@ -71,7 +71,7 @@ public sealed partial class DeviceCardViewModel : ObservableObject
 
     private static string DescribeConnection(BatteryConnectionType type) => type switch
     {
-        BatteryConnectionType.WirelessReceiver => "беспроводной приёмник",
+        BatteryConnectionType.WirelessReceiver => "USB-адаптер",
         BatteryConnectionType.Bluetooth => "Bluetooth",
         BatteryConnectionType.Usb => "USB",
         _ => "связь неизвестна"
