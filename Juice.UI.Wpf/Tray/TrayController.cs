@@ -18,6 +18,8 @@ public sealed class TrayController : IDisposable
     private readonly MenuItem _pinItem;
     private readonly TrayFlyoutWindow _flyout = new();
     private readonly Action _openWindow;
+    private readonly Action _exit;
+    private readonly Action<string, bool> _deviceIconToggled;
     private readonly Dictionary<string, TrayDeviceIconSlot> _deviceIcons = new();
     private IReadOnlyList<DeviceBatteryInfo> _lastDevices = Array.Empty<DeviceBatteryInfo>();
     private int _lastLowThreshold = 20;
@@ -31,10 +33,13 @@ public sealed class TrayController : IDisposable
         Action openSettings,
         Action exit,
         bool notificationsEnabled,
-        Action<bool> notificationsToggled)
+        Action<bool> notificationsToggled,
+        Action<string, bool> deviceIconToggled)
     {
         ArgumentNullException.ThrowIfNull(notificationsToggled);
         _openWindow = openWindow ?? throw new ArgumentNullException(nameof(openWindow));
+        _exit = exit ?? throw new ArgumentNullException(nameof(exit));
+        _deviceIconToggled = deviceIconToggled ?? throw new ArgumentNullException(nameof(deviceIconToggled));
 
         _notificationsItem = new MenuItem
         {
@@ -159,10 +164,12 @@ public sealed class TrayController : IDisposable
         int lowThreshold,
         int criticalThreshold)
     {
-        // One tray icon per device (two mice = two icons). Filtered by the per-type settings.
+        // One tray icon per device (two mice = two icons). Filtered by per-type settings and per-device hides.
         var visible = devices
             .Select(d => (Type: NormalizeType(d.DeviceType), Device: d))
-            .Where(x => x.Type is not BatteryDeviceType.Unknown && _iconVisibility.IsEnabled(x.Type))
+            .Where(x => x.Type is not BatteryDeviceType.Unknown
+                && _iconVisibility.IsEnabled(x.Type)
+                && !_iconVisibility.IsDeviceHidden(x.Device.DeviceId))
             .OrderBy(x => TypeSortKey(x.Type))
             .ThenBy(x => x.Device.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(x => x.Device.DeviceId, StringComparer.Ordinal)
@@ -184,7 +191,8 @@ public sealed class TrayController : IDisposable
                     device.DeviceId,
                     type,
                     openWindow: _openWindow,
-                    leftClick: TogglePinnedFlyout);
+                    leftClick: TogglePinnedFlyout,
+                    contextMenu: CreateDeviceContextMenu());
                 _deviceIcons[device.DeviceId] = slot;
             }
 
@@ -218,6 +226,51 @@ public sealed class TrayController : IDisposable
         BatteryDeviceType.Other => 3,
         _ => 4
     };
+
+    private ContextMenu CreateDeviceContextMenu()
+    {
+        var menu = new ContextMenu();
+        menu.Opened += (_, _) => PopulateDeviceContextMenu(menu);
+        return menu;
+    }
+
+    private void PopulateDeviceContextMenu(ContextMenu menu)
+    {
+        menu.Items.Clear();
+
+        var ordered = _lastDevices
+            .OrderBy(d => TypeSortKey(NormalizeType(d.DeviceType)))
+            .ThenBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(d => d.DeviceId, StringComparer.Ordinal)
+            .ToList();
+
+        if (ordered.Count == 0)
+        {
+            menu.Items.Add(new MenuItem { Header = "Устройства не найдены", IsEnabled = false });
+        }
+        else
+        {
+            foreach (var device in ordered)
+            {
+                var level = device.BatteryLevel is { } value ? $"{value}%" : "Н/Д";
+                var typeEnabled = _iconVisibility.IsEnabled(NormalizeType(device.DeviceType));
+                var item = new MenuItem
+                {
+                    Header = $"{device.Name} ({level})",
+                    IsCheckable = true,
+                    IsChecked = typeEnabled && !_iconVisibility.IsDeviceHidden(device.DeviceId),
+                    IsEnabled = typeEnabled
+                };
+
+                var deviceId = device.DeviceId;
+                item.Click += (_, _) => _deviceIconToggled(deviceId, item.IsChecked);
+                menu.Items.Add(item);
+            }
+        }
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(new MenuItem { Header = "Выход", Command = new RelayCommand(_exit) });
+    }
 
     private void TogglePinnedFlyout()
     {

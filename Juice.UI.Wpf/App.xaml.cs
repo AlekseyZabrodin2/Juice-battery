@@ -173,7 +173,8 @@ public partial class App : Application
                 openSettings: OpenSettings,
                 exit: ExitFromTray,
                 notificationsEnabled: settings.Notifications.Enabled,
-                notificationsToggled: OnNotificationsToggled);
+                notificationsToggled: OnNotificationsToggled,
+                deviceIconToggled: OnDeviceIconToggled);
         }
         catch (Exception ex)
         {
@@ -286,6 +287,25 @@ public partial class App : Application
         catch (Exception ex)
         {
             LogManager.GetCurrentClassLogger().Error(ex, "Could not save the notifications switch");
+        }
+    }
+
+    private async void OnDeviceIconToggled(string deviceId, bool visible)
+    {
+        var current = SettingsService.Current;
+        try
+        {
+            await SaveSettingsAsync(current with
+            {
+                Application = current.Application with
+                {
+                    TrayDeviceIcons = current.Application.TrayDeviceIcons.WithDeviceVisible(deviceId, visible)
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            LogManager.GetCurrentClassLogger().Error(ex, "Could not save tray device icon visibility");
         }
     }
 

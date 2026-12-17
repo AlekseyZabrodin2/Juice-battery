@@ -17,6 +17,7 @@ public partial class SettingsWindow : Window
     private bool _loading = true;
     private string? _lowCustomPath;
     private string? _criticalCustomPath;
+    private IReadOnlyList<string> _hiddenTrayDeviceIds = Array.Empty<string>();
 
     public SettingsWindow(AppSettings current, Func<AppSettings, Task> save)
     {
@@ -77,6 +78,7 @@ public partial class SettingsWindow : Window
         TrayIconKeyboardBox.IsChecked = trayIcons.Keyboard;
         TrayIconHeadphonesBox.IsChecked = trayIcons.Headphones;
         TrayIconOtherBox.IsChecked = trayIcons.Other;
+        _hiddenTrayDeviceIds = trayIcons.HiddenDeviceIds;
 
         StartWithWindowsBox.IsChecked = settings.Application.StartWithWindows;
         MinimizeToTrayBox.IsChecked = settings.Application.MinimizeToTray;
@@ -128,7 +130,8 @@ public partial class SettingsWindow : Window
                     Mouse = TrayIconMouseBox.IsChecked == true,
                     Keyboard = TrayIconKeyboardBox.IsChecked == true,
                     Headphones = TrayIconHeadphonesBox.IsChecked == true,
-                    Other = TrayIconOtherBox.IsChecked == true
+                    Other = TrayIconOtherBox.IsChecked == true,
+                    HiddenDeviceIds = _hiddenTrayDeviceIds
                 }
             }
         };

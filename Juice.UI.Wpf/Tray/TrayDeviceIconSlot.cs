@@ -1,3 +1,4 @@
+using System.Windows.Controls;
 using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
 using Juice.Core.Enums;
@@ -20,7 +21,8 @@ internal sealed class TrayDeviceIconSlot : IDisposable
         string deviceId,
         BatteryDeviceType deviceType,
         Action openWindow,
-        Action leftClick)
+        Action leftClick,
+        ContextMenu contextMenu)
     {
         DeviceId = deviceId;
         DeviceType = deviceType;
@@ -33,6 +35,7 @@ internal sealed class TrayDeviceIconSlot : IDisposable
             Id = id,
             CustomName = $"Juice.{deviceType}.{id:N}",
             ToolTipText = string.Empty,
+            ContextMenu = contextMenu,
             LeftClickCommand = new RelayCommand(leftClick),
             DoubleClickCommand = new RelayCommand(openWindow),
             NoLeftClickDelay = false

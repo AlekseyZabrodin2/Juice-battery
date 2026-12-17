@@ -72,6 +72,9 @@ public sealed record TrayDeviceIconSettings
 
     public bool Other { get; init; } = true;
 
+    /// <summary>DeviceIds explicitly hidden from the notification area via the tray icon context menu.</summary>
+    public IReadOnlyList<string> HiddenDeviceIds { get; init; } = Array.Empty<string>();
+
     public bool IsEnabled(BatteryDeviceType type) => type switch
     {
         BatteryDeviceType.Mouse => Mouse,
@@ -80,4 +83,21 @@ public sealed record TrayDeviceIconSettings
         BatteryDeviceType.Other => Other,
         _ => false
     };
+
+    public bool IsDeviceHidden(string deviceId) =>
+        HiddenDeviceIds.Contains(deviceId, StringComparer.Ordinal);
+
+    public TrayDeviceIconSettings WithDeviceVisible(string deviceId, bool visible)
+    {
+        var updated = HiddenDeviceIds
+            .Where(id => !string.Equals(id, deviceId, StringComparison.Ordinal))
+            .ToList();
+
+        if (!visible)
+        {
+            updated.Add(deviceId);
+        }
+
+        return this with { HiddenDeviceIds = updated };
+    }
 }

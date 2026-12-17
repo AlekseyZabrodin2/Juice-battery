@@ -69,9 +69,15 @@ public static class AppSettingsValidator
     private static ApplicationSettings NormalizeApplication(ApplicationSettings? application)
     {
         var value = application ?? new ApplicationSettings();
+        var icons = value.TrayDeviceIcons ?? new TrayDeviceIconSettings();
+        var hidden = (icons.HiddenDeviceIds ?? Array.Empty<string>())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
         return value with
         {
-            TrayDeviceIcons = value.TrayDeviceIcons ?? new TrayDeviceIconSettings()
+            TrayDeviceIcons = icons with { HiddenDeviceIds = hidden }
         };
     }
 
