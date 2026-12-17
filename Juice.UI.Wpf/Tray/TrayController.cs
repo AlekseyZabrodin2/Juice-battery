@@ -61,7 +61,7 @@ public sealed class TrayController : IDisposable
 
         var menu = new ContextMenu();
         menu.Items.Add(new MenuItem { Header = "Открыть", Command = new RelayCommand(openWindow) });
-        menu.Items.Add(new MenuItem { Header = "Обновить сейчас", Command = new RelayCommand(refresh) });
+        menu.Items.Add(new MenuItem { Header = "Опросить устройства", Command = new RelayCommand(refresh) });
         menu.Items.Add(_pinItem);
         menu.Items.Add(_notificationsItem);
         menu.Items.Add(new MenuItem { Header = "Настройки...", Command = new RelayCommand(openSettings) });
