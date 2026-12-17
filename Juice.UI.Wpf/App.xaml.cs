@@ -68,9 +68,7 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
-        // Must run first: during install/update/uninstall Velopack starts Juice.exe with internal hooks,
-        // updates shortcuts and exits immediately before any UI or SingleInstance lock is created.
-        VelopackApp.Build().Run();
+        // VelopackApp.Build().Run() already ran in Program.Main, before this point.
         _updates = new AppUpdateService();
 
         base.OnStartup(e);

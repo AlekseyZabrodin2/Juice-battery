@@ -29,6 +29,12 @@
     <Resource Include="Assets\Juice.ico" />
   </ItemGroup>
 
+  <!-- Custom entry point (Program.Main) so VelopackApp runs before WPF starts. -->
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+
 </Project>
 
 
