@@ -25,6 +25,7 @@ vpk pack `
     --packVersion $Version `
     --packDir $publishDir `
     --mainExe Juice.exe `
+    --runtime win-x64 `
     --icon (Join-Path $repoRoot "Juice.UI.Wpf\Assets\Juice.ico") `
     --outputDir $releasesDir
 
