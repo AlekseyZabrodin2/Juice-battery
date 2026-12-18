@@ -2,9 +2,13 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Juice.Core.Enums;
 using Juice.Core.Models;
 using Juice.Core.Services;
 using Juice.UI.Wpf.Notifications;
+using Juice.UI.Wpf.Tray;
 using Juice.UI.Wpf.Updates;
 using Microsoft.Win32;
 using Velopack;
@@ -25,6 +29,12 @@ public partial class SettingsWindow : Window
     private string? _lowCustomPath;
     private string? _criticalCustomPath;
     private IReadOnlyList<string> _hiddenTrayDeviceIds = Array.Empty<string>();
+    private IReadOnlyList<string> _percentageTrayDeviceIds = Array.Empty<string>();
+
+    private readonly DispatcherTimer _blinkPreviewTimer = new();
+    private ImageSource? _previewGlyph;
+    private ImageSource? _previewPercent;
+    private bool _previewShowDigits;
 
     public SettingsWindow(
         AppSettings current,
@@ -48,6 +58,7 @@ public partial class SettingsWindow : Window
         _loading = false;
         RefreshLabels();
         RefreshNotificationUi();
+        InitBlinkPreview();
     }
 
     private void FillIntervals(int currentSeconds)
@@ -95,6 +106,9 @@ public partial class SettingsWindow : Window
         TrayIconHeadphonesBox.IsChecked = trayIcons.Headphones;
         TrayIconOtherBox.IsChecked = trayIcons.Other;
         _hiddenTrayDeviceIds = trayIcons.HiddenDeviceIds;
+        _percentageTrayDeviceIds = trayIcons.PercentageDeviceIds;
+        BlinkIntervalSlider.Value = Math.Clamp(Math.Round(trayIcons.BlinkIntervalSeconds * 2) / 2.0, 1, 10);
+        RefreshBlinkLabel();
         AutoCheckUpdatesBox.IsChecked = settings.Application.AutoCheckUpdates;
         RefreshAutoUpdateLabel();
 
@@ -150,10 +164,14 @@ public partial class SettingsWindow : Window
                     Keyboard = TrayIconKeyboardBox.IsChecked == true,
                     Headphones = TrayIconHeadphonesBox.IsChecked == true,
                     Other = TrayIconOtherBox.IsChecked == true,
-                    HiddenDeviceIds = _hiddenTrayDeviceIds
+                    HiddenDeviceIds = _hiddenTrayDeviceIds,
+                    PercentageDeviceIds = _percentageTrayDeviceIds,
+                    BlinkIntervalSeconds = Math.Round(BlinkIntervalSlider.Value, 1)
                 },
                 // Names are changed from the tray menu, not here: keep whatever is saved right now.
-                CustomDeviceNames = ((App)Application.Current).SettingsService.Current.Application.CustomDeviceNames
+                CustomDeviceNames = ((App)Application.Current).SettingsService.Current.Application.CustomDeviceNames,
+                // Panel position is changed by dragging the panel, not here: keep the saved value.
+                PinnedFlyoutPosition = ((App)Application.Current).SettingsService.Current.Application.PinnedFlyoutPosition
             }
         };
     }
@@ -341,6 +359,57 @@ public partial class SettingsWindow : Window
         {
             SetError(ErrorText, $"Не удалось сохранить настройки: {ex.Message}");
         }
+    }
+
+    private void InitBlinkPreview()
+    {
+        _previewGlyph = TrayIconFactory.CreateDeviceTypePreview(
+            BatteryDeviceType.Mouse,
+            batteryLevel: 18,
+            DeviceConnectionState.Connected,
+            lowThreshold: 20,
+            criticalThreshold: 10);
+        _previewPercent = TrayIconFactory.CreateBatteryPercentagePreview(
+            batteryLevel: 18,
+            DeviceConnectionState.Connected,
+            lowThreshold: 20,
+            criticalThreshold: 10);
+
+        BlinkPreviewImage.Source = _previewGlyph;
+        _blinkPreviewTimer.Tick += (_, _) =>
+        {
+            _previewShowDigits = !_previewShowDigits;
+            BlinkPreviewImage.Source = _previewShowDigits ? _previewPercent : _previewGlyph;
+        };
+        Closed += (_, _) => _blinkPreviewTimer.Stop();
+        RestartBlinkPreview();
+    }
+
+    private void BlinkIntervalSlider_OnValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        RefreshBlinkLabel();
+        RestartBlinkPreview();
+    }
+
+    private void RefreshBlinkLabel()
+    {
+        var seconds = Math.Round(BlinkIntervalSlider.Value, 1);
+        BlinkIntervalValueText.Text = $"{seconds:0.#} с";
+    }
+
+    private void RestartBlinkPreview()
+    {
+        var seconds = Math.Clamp(Math.Round(BlinkIntervalSlider.Value, 1), 1, 10);
+        _blinkPreviewTimer.Stop();
+        _previewShowDigits = false;
+        BlinkPreviewImage.Source = _previewGlyph;
+        _blinkPreviewTimer.Interval = TimeSpan.FromSeconds(seconds);
+        _blinkPreviewTimer.Start();
     }
 
     private void AutoCheckUpdatesBox_OnChanged(object sender, RoutedEventArgs e)

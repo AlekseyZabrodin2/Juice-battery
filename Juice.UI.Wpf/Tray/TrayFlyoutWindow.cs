@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Juice.Core.Models;
 
@@ -8,10 +9,17 @@ namespace Juice.UI.Wpf.Tray;
 
 /// <summary>
 /// Borderless translucent flyout near the tray: hover preview, or pinned until the user unpins it.
+/// Win32 reports physical pixels while WPF lays out in DIPs, so positions are computed in physical pixels
+/// against the monitor work area (above the taskbar) and converted with that monitor's DPI.
 /// </summary>
 internal sealed class TrayFlyoutWindow : Window
 {
     private const int MonitorDefaultToNearest = 2;
+    private const int MdtEffectiveDpi = 0;
+    private const double DefaultDpi = 96.0;
+    private const double EdgeMarginDip = 8;
+    // Gap between the panel's bottom edge and the cursor when it opens above the tray.
+    private const double CursorGapDip = 24;
     private static readonly TimeSpan PreviewDuration = TimeSpan.FromSeconds(3);
     // After auto-close, ignore hover briefly so a resting cursor does not reopen the tip at once.
     private static readonly TimeSpan ReopenCooldown = TimeSpan.FromSeconds(1.5);
@@ -36,13 +44,12 @@ internal sealed class TrayFlyoutWindow : Window
         _closeTimer = new DispatcherTimer { Interval = PreviewDuration };
         _closeTimer.Tick += (_, _) =>
         {
+            _closeTimer.Stop();
             if (IsPinned)
             {
-                _closeTimer.Stop();
                 return;
             }
 
-            _closeTimer.Stop();
             _closedTick = Environment.TickCount64;
             Hide();
         };
@@ -50,17 +57,26 @@ internal sealed class TrayFlyoutWindow : Window
         _content.PinClicked += () => SetPinned(!IsPinned);
         _content.DragMoveRequested += () =>
         {
-            if (IsPinned)
+            if (!IsPinned)
             {
-                try
-                {
-                    DragMove();
-                }
-                catch (InvalidOperationException)
-                {
-                    // DragMove requires a pressed left button; ignore races with click release.
-                }
+                return;
             }
+
+            try
+            {
+                DragMove();
+            }
+            catch (InvalidOperationException)
+            {
+                // DragMove requires a pressed left button; ignore races with click release.
+                return;
+            }
+
+            // DragMove returns when the mouse is released: remember where the user left the panel.
+            var scale = CurrentScale();
+            var position = (X: (int)Math.Round(Left * scale), Y: (int)Math.Round(Top * scale));
+            SavedPosition = position;
+            PositionChanged?.Invoke(position.X, position.Y);
         };
 
         MouseEnter += (_, _) =>
@@ -92,6 +108,13 @@ internal sealed class TrayFlyoutWindow : Window
 
     public bool IsPinned { get; private set; }
 
+    /// <summary>Last place the user dragged the pinned panel to, in physical pixels. Null: near the tray icon.</summary>
+    public (int X, int Y)? SavedPosition { get; set; }
+
+    /// <summary>Raised after the user drags the pinned panel, in physical pixels.</summary>
+    public event Action<int, int>? PositionChanged;
+
+    /// <summary>Raised when the pinned state changes, so the context menu check mark stays in sync.</summary>
     public event Action<bool>? PinChanged;
 
     public void Update(IReadOnlyList<DeviceBatteryInfo> devices, int lowThreshold, int criticalThreshold)
@@ -127,7 +150,12 @@ internal sealed class TrayFlyoutWindow : Window
             Focusable = false;
             ShowActivated = false;
             _closedTick = Environment.TickCount64;
-            Hide();
+
+            // Unpinned while the cursor is still on the panel: MouseLeave starts the normal auto-close instead.
+            if (!IsMouseOver)
+            {
+                Hide();
+            }
         }
 
         PinChanged?.Invoke(pinned);
@@ -148,7 +176,7 @@ internal sealed class TrayFlyoutWindow : Window
             return;
         }
 
-        PositionNearCursor();
+        PositionWindow();
         Show();
 
         if (IsPinned)
@@ -161,49 +189,79 @@ internal sealed class TrayFlyoutWindow : Window
         _closeTimer.Start();
     }
 
-    private void PositionNearCursor()
+    private void PositionWindow()
     {
-        // Reposition only when opening/toggling pin — keep place while pinned content refreshes.
+        // Keep the place while pinned content refreshes.
         if (IsVisible && IsPinned)
         {
             return;
         }
 
+        GetCursorPos(out var cursor);
+        var useSaved = IsPinned && SavedPosition is not null;
+        var anchor = useSaved
+            ? new POINT { X = SavedPosition!.Value.X, Y = SavedPosition!.Value.Y }
+            : cursor;
+
+        var handle = MonitorFromPoint(anchor, MonitorDefaultToNearest);
+        var work = GetWorkArea(handle);
+        var scale = GetScale(handle);
+
         Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        var size = DesiredSize;
-        GetCursorPos(out var point);
-        GetMonitorRects(point, out _, out var work);
+        var widthPx = DesiredSize.Width * scale;
+        var heightPx = DesiredSize.Height * scale;
+        var marginPx = EdgeMarginDip * scale;
 
-        var left = point.X - (size.Width / 2);
-        var top = point.Y - size.Height - 8;
-
-        left = Math.Max(work.Left + 8, Math.Min(left, work.Right - size.Width - 8));
-        top = Math.Max(work.Top + 8, Math.Min(top, work.Bottom - size.Height - 8));
-
-        Left = left;
-        Top = top;
-    }
-
-    private static void GetMonitorRects(POINT point, out RECT monitor, out RECT work)
-    {
-        var handle = MonitorFromPoint(point, MonitorDefaultToNearest);
-        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (handle != IntPtr.Zero && GetMonitorInfo(handle, ref info))
+        double left;
+        double top;
+        if (useSaved)
         {
-            monitor = info.rcMonitor;
-            work = info.rcWork;
-            return;
+            left = anchor.X;
+            top = anchor.Y;
+        }
+        else
+        {
+            // Above the cursor, which sits on the tray at the bottom of the work area.
+            left = cursor.X - (widthPx / 2);
+            top = cursor.Y - heightPx - (CursorGapDip * scale);
         }
 
-        monitor = new RECT
+        // Clamp into the work area: the panel never covers the taskbar or leaves the monitor.
+        left = Math.Max(work.Left + marginPx, Math.Min(left, work.Right - widthPx - marginPx));
+        top = Math.Max(work.Top + marginPx, Math.Min(top, work.Bottom - heightPx - marginPx));
+
+        Left = left / scale;
+        Top = top / scale;
+    }
+
+    private double CurrentScale()
+    {
+        var source = PresentationSource.FromVisual(this);
+        return source?.CompositionTarget is { } target ? target.TransformToDevice.M11 : 1.0;
+    }
+
+    private static double GetScale(IntPtr monitor)
+    {
+        if (monitor == IntPtr.Zero)
         {
-            Left = 0,
-            Top = 0,
-            Right = (int)SystemParameters.PrimaryScreenWidth,
-            Bottom = (int)SystemParameters.PrimaryScreenHeight
-        };
+            return 1.0;
+        }
+
+        return GetDpiForMonitor(monitor, MdtEffectiveDpi, out var dpiX, out _) == 0
+            ? dpiX / DefaultDpi
+            : 1.0;
+    }
+
+    private static RECT GetWorkArea(IntPtr monitor)
+    {
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info))
+        {
+            return info.rcWork;
+        }
+
         var primaryWork = SystemParameters.WorkArea;
-        work = new RECT
+        return new RECT
         {
             Left = (int)primaryWork.Left,
             Top = (int)primaryWork.Top,
@@ -220,6 +278,9 @@ internal sealed class TrayFlyoutWindow : Window
 
     [DllImport("user32.dll", CharSet = CharSet.Auto)]
     private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int dpiType, out uint dpiX, out uint dpiY);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT

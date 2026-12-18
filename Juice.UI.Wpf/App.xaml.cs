@@ -2,6 +2,7 @@
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
+using Juice.Core.Enums;
 using Juice.Core.Interfaces;
 using Juice.Core.Models;
 using Juice.Core.Services;
@@ -184,7 +185,10 @@ public partial class App : Application
                 notificationsEnabled: settings.Notifications.Enabled,
                 notificationsToggled: OnNotificationsToggled,
                 deviceIconToggled: OnDeviceIconToggled,
-                deviceRenamed: OnDeviceRenamed);
+                devicePercentageToggled: OnDevicePercentageToggled,
+                deviceRenamed: OnDeviceRenamed,
+                savedFlyoutPosition: settings.Application.PinnedFlyoutPosition,
+                flyoutMoved: OnFlyoutMoved);
         }
         catch (Exception ex)
         {
@@ -324,6 +328,42 @@ public partial class App : Application
         catch (Exception ex)
         {
             LogManager.GetCurrentClassLogger().Error(ex, "Could not save tray device icon visibility");
+        }
+    }
+
+    private async void OnDevicePercentageToggled(string deviceId, bool showPercentage)
+    {
+        var current = SettingsService.Current;
+        try
+        {
+            await SaveSettingsAsync(current with
+            {
+                Application = current.Application with
+                {
+                    TrayDeviceIcons = current.Application.TrayDeviceIcons.WithDevicePercentage(deviceId, showPercentage)
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            LogManager.GetCurrentClassLogger().Error(ex, "Could not save tray device percentage mode");
+        }
+    }
+
+    /// <summary>Remembers where the user dragged the pinned tray panel (physical pixels).</summary>
+    private async void OnFlyoutMoved(PinnedFlyoutPosition position)
+    {
+        var current = SettingsService.Current;
+        try
+        {
+            await SaveSettingsAsync(current with
+            {
+                Application = current.Application with { PinnedFlyoutPosition = position }
+            });
+        }
+        catch (Exception ex)
+        {
+            LogManager.GetCurrentClassLogger().Error(ex, "Could not save the tray panel position");
         }
     }
 

@@ -12,6 +12,8 @@ public static class AppSettingsValidator
     public const int MaxIntervalSeconds = 3600;
     public const int MinThreshold = 1;
     public const int MaxThreshold = 100;
+    public const double MinBlinkIntervalSeconds = 1;
+    public const double MaxBlinkIntervalSeconds = 10;
 
     public static IReadOnlyList<string> Validate(AppSettings settings)
     {
@@ -70,16 +72,32 @@ public static class AppSettingsValidator
     {
         var value = application ?? new ApplicationSettings();
         var icons = value.TrayDeviceIcons ?? new TrayDeviceIconSettings();
-        var hidden = (icons.HiddenDeviceIds ?? Array.Empty<string>())
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
+        var hidden = NormalizeDeviceIdList(icons.HiddenDeviceIds);
+        var percentage = NormalizeDeviceIdList(icons.PercentageDeviceIds);
 
         return value with
         {
-            TrayDeviceIcons = icons with { HiddenDeviceIds = hidden },
+            TrayDeviceIcons = icons with
+            {
+                HiddenDeviceIds = hidden,
+                PercentageDeviceIds = percentage,
+                BlinkIntervalSeconds = Math.Clamp(icons.BlinkIntervalSeconds, MinBlinkIntervalSeconds, MaxBlinkIntervalSeconds)
+            },
             CustomDeviceNames = NormalizeCustomNames(value.CustomDeviceNames)
         };
+    }
+
+    private static IReadOnlyList<string> NormalizeDeviceIdList(IReadOnlyList<string>? source)
+    {
+        if (source is null || source.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        return source
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
     }
 
     private static IReadOnlyDictionary<string, string> NormalizeCustomNames(IReadOnlyDictionary<string, string>? source)

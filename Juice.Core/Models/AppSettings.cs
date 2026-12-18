@@ -66,10 +66,16 @@ public sealed record ApplicationSettings
     /// <summary>User-given display names by DeviceId. A missing entry means the name reported by Windows is used.</summary>
     public IReadOnlyDictionary<string, string> CustomDeviceNames { get; init; } = NoCustomDeviceNames;
 
+    /// <summary>Where the user dragged the pinned tray panel. Null: the panel opens next to the tray icon.</summary>
+    public PinnedFlyoutPosition? PinnedFlyoutPosition { get; init; }
+
     /// <summary>Shared empty value: records compare dictionaries by reference, so defaults must not create new instances.</summary>
     public static IReadOnlyDictionary<string, string> NoCustomDeviceNames { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
 }
+
+/// <summary>Top-left corner of the pinned panel in physical screen pixels.</summary>
+public sealed record PinnedFlyoutPosition(int X, int Y);
 
 /// <summary>Per-type tray icons next to the main Juice icon. Defaults: all on.</summary>
 public sealed record TrayDeviceIconSettings
@@ -84,6 +90,12 @@ public sealed record TrayDeviceIconSettings
 
     /// <summary>DeviceIds explicitly hidden from the notification area via the tray icon context menu.</summary>
     public IReadOnlyList<string> HiddenDeviceIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>DeviceIds whose tray icon displays the numeric battery percentage instead of the device-type glyph.</summary>
+    public IReadOnlyList<string> PercentageDeviceIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>How often a low-battery icon alternates between the device glyph and the digits, in seconds.</summary>
+    public double BlinkIntervalSeconds { get; init; } = 2.5;
 
     public bool IsEnabled(BatteryDeviceType type) => type switch
     {
@@ -109,5 +121,22 @@ public sealed record TrayDeviceIconSettings
         }
 
         return this with { HiddenDeviceIds = updated };
+    }
+
+    public bool ShowsPercentage(string deviceId) =>
+        PercentageDeviceIds.Contains(deviceId, StringComparer.Ordinal);
+
+    public TrayDeviceIconSettings WithDevicePercentage(string deviceId, bool showPercentage)
+    {
+        var updated = PercentageDeviceIds
+            .Where(id => !string.Equals(id, deviceId, StringComparison.Ordinal))
+            .ToList();
+
+        if (showPercentage)
+        {
+            updated.Add(deviceId);
+        }
+
+        return this with { PercentageDeviceIds = updated };
     }
 }
