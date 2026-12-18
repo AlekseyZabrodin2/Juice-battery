@@ -249,11 +249,7 @@ public partial class SettingsWindow : Window
         var settings = NotificationSoundCatalog.FromChoice(
             LowSoundBox.SelectedItem as NotificationSoundCatalog.SoundChoiceItem,
             _lowCustomPath);
-        var message = _soundPlayer.Preview(settings, critical: false);
-        if (message is not null)
-        {
-            ErrorText.Text = message;
-        }
+        SetError(SoundErrorText, _soundPlayer.Preview(settings, critical: false));
     }
 
     private void CriticalSoundPreview_OnClick(object sender, RoutedEventArgs e)
@@ -261,11 +257,7 @@ public partial class SettingsWindow : Window
         var settings = NotificationSoundCatalog.FromChoice(
             CriticalSoundBox.SelectedItem as NotificationSoundCatalog.SoundChoiceItem,
             _criticalCustomPath);
-        var message = _soundPlayer.Preview(settings, critical: true);
-        if (message is not null)
-        {
-            ErrorText.Text = message;
-        }
+        SetError(SoundErrorText, _soundPlayer.Preview(settings, critical: true));
     }
 
     private void RefreshLabels()
@@ -335,10 +327,11 @@ public partial class SettingsWindow : Window
         var errors = AppSettingsValidator.Validate(settings);
         if (errors.Count > 0)
         {
-            ErrorText.Text = string.Join(" ", errors);
+            SetError(ErrorText, string.Join(" ", errors));
             return;
         }
 
+        SetError(ErrorText, null);
         try
         {
             await _save(settings);
@@ -346,7 +339,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            ErrorText.Text = $"Не удалось сохранить настройки: {ex.Message}";
+            SetError(ErrorText, $"Не удалось сохранить настройки: {ex.Message}");
         }
     }
 
@@ -373,7 +366,7 @@ public partial class SettingsWindow : Window
         var folder = Path.GetDirectoryName(App.SettingsFilePath);
         if (string.IsNullOrEmpty(folder))
         {
-            ErrorText.Text = "Не удалось определить папку с данными.";
+            SetError(DataFolderErrorText, "Не удалось определить папку с данными.");
             return;
         }
 
@@ -381,12 +374,20 @@ public partial class SettingsWindow : Window
         {
             Directory.CreateDirectory(folder);
             Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
-            ErrorText.Text = string.Empty;
+            SetError(DataFolderErrorText, null);
         }
         catch (Exception ex)
         {
-            ErrorText.Text = $"Не удалось открыть папку: {ex.Message}";
+            SetError(DataFolderErrorText, $"Не удалось открыть папку: {ex.Message}");
         }
+    }
+
+    private static void SetError(TextBlock target, string? message)
+    {
+        var hasError = !string.IsNullOrWhiteSpace(message);
+        target.Text = hasError ? message : string.Empty;
+        target.ToolTip = hasError ? message : null;
+        target.Visibility = hasError ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void CheckUpdates_OnClick(object sender, RoutedEventArgs e)

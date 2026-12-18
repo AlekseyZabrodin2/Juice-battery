@@ -2,6 +2,7 @@
     x:Class="Juice.UI.Wpf.Settings.SettingsWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:settings="clr-namespace:Juice.UI.Wpf.Settings"
     Title="Настройки Juice"
     Width="640"
     Height="660"
@@ -19,19 +20,17 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="TabControl">
                         <DockPanel>
-                            <!--  Single-row header sitting 1 px over the content border so the active tab merges into the page.  -->
-                            <StackPanel
-                                Panel.ZIndex="1"
+                            <!--  Two fixed rows: tabs 1-3 on top, tabs 4-5 below. The row with the selected tab moves next to the content.  -->
+                            <settings:TabRowsPanel
                                 DockPanel.Dock="Top"
-                                IsItemsHost="True"
-                                Orientation="Horizontal" />
+                                FirstRowCount="3"
+                                IsItemsHost="True" />
                             <Border
-                                Margin="0,-1,0,0"
                                 Padding="14,6,14,12"
                                 Background="#2D333B"
                                 BorderBrush="#444C56"
                                 BorderThickness="1"
-                                CornerRadius="0,6,6,6">
+                                CornerRadius="6">
                                 <ContentPresenter ContentSource="SelectedContent" />
                             </Border>
                         </DockPanel>
@@ -49,11 +48,11 @@
                     <ControlTemplate TargetType="TabItem">
                         <Border
                             x:Name="TabBorder"
-                            Margin="0,0,4,1"
+                            Margin="0,0,4,4"
                             Background="#1C2128"
                             BorderBrush="#30363D"
-                            BorderThickness="1,1,1,0"
-                            CornerRadius="6,6,0,0"
+                            BorderThickness="1"
+                            CornerRadius="6"
                             Cursor="Hand">
                             <Grid>
                                 <Border
@@ -71,7 +70,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
+                                <!--  Selected tab touches the content: no bottom gap, flat bottom corners.  -->
                                 <Setter TargetName="TabBorder" Property="Margin" Value="0,0,4,0" />
+                                <Setter TargetName="TabBorder" Property="CornerRadius" Value="6,6,0,0" />
+                                <Setter TargetName="TabBorder" Property="BorderThickness" Value="1,1,1,0" />
                                 <Setter TargetName="TabBorder" Property="Background" Value="#2D333B" />
                                 <Setter TargetName="TabBorder" Property="BorderBrush" Value="#444C56" />
                                 <Setter TargetName="TopAccent" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
@@ -142,7 +144,6 @@
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
@@ -341,12 +342,18 @@
                                         FontSize="11"
                                         Foreground="#8B949E"
                                         TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        x:Name="SoundErrorText"
+                                        Margin="0,10,0,0"
+                                        Foreground="#F85149"
+                                        TextWrapping="Wrap"
+                                        Visibility="Collapsed" />
                                 </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
 
-                    <!--  Карточки + окно  -->
+                    <!--  Карточки устройств: только показ карточек  -->
                     <TabItem Header="Карточки устройств">
                         <ScrollViewer Padding="0,30,0,0" VerticalScrollBarVisibility="Auto">
                             <StackPanel>
@@ -387,11 +394,15 @@
                                     x:Name="TrayIconHeadphonesBox"
                                     Margin="0,0,0,6"
                                     Content="Наушники / гарнитура" />
-                                <CheckBox
-                                    x:Name="TrayIconOtherBox"
-                                    Margin="0,0,0,20"
-                                    Content="Прочие устройства" />
+                                <CheckBox x:Name="TrayIconOtherBox" Content="Прочие устройства" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
 
+                    <!--  Общие: запуск, окно и иконки в трее  -->
+                    <TabItem Header="Общие">
+                        <ScrollViewer Padding="0,30,0,0" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
                                 <TextBlock
                                     Margin="0,0,0,8"
                                     FontSize="15"
@@ -508,36 +519,52 @@
                                         Click="OpenDataFolder_OnClick"
                                         Content="Открыть папку с данными" />
                                 </StackPanel>
+                                <TextBlock
+                                    x:Name="DataFolderErrorText"
+                                    Margin="0,8,0,0"
+                                    Foreground="#F85149"
+                                    TextWrapping="Wrap"
+                                    Visibility="Collapsed" />
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
                 </TabControl>
 
-                <TextBlock
-                    x:Name="ErrorText"
-                    Grid.Row="1"
-                    MinHeight="18"
-                    Margin="0,0,0,10"
-                    Foreground="#F85149"
-                    TextWrapping="Wrap" />
+                <Grid Grid.Row="1" Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <StackPanel
-                    Grid.Row="2"
-                    HorizontalAlignment="Right"
-                    Orientation="Horizontal">
-                    <Button
-                        Margin="0,0,8,0"
-                        Padding="16,6"
-                        Click="Cancel_OnClick"
-                        Content="Отмена"
-                        IsCancel="True" />
-                    <Button
-                        Padding="16,6"
-                        Click="Save_OnClick"
-                        Content="Сохранить"
-                        FontWeight="SemiBold"
-                        IsDefault="True" />
-                </StackPanel>
+                    <TextBlock
+                        x:Name="ErrorText"
+                        Grid.Column="0"
+                        MaxHeight="36"
+                        Margin="0,0,12,0"
+                        VerticalAlignment="Center"
+                        Foreground="#F85149"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
+
+                    <StackPanel
+                        Grid.Column="1"
+                        HorizontalAlignment="Right"
+                        Orientation="Horizontal">
+                        <Button
+                            Margin="0,0,8,0"
+                            Padding="16,6"
+                            Click="Cancel_OnClick"
+                            Content="Отмена"
+                            IsCancel="True" />
+                        <Button
+                            Padding="16,6"
+                            Click="Save_OnClick"
+                            Content="Сохранить"
+                            FontWeight="SemiBold"
+                            IsDefault="True" />
+                    </StackPanel>
+                </Grid>
             </Grid>
         </Border>
     </Grid>
