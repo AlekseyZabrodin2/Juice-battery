@@ -8,12 +8,17 @@ namespace Juice.Infrastructure.Bluetooth;
 /// <summary>
 /// Reads Bluetooth PnP nodes through SetupAPI (setupapi.dll). Only device properties are read:
 /// Windows already holds the battery value reported by the headset, so no GATT connection is made.
+/// Classic Bluetooth devices (BTHENUM) and Bluetooth LE devices (BTHLE) are both read.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class SetupApiBluetoothPnpSource : IBluetoothPnpSource
 {
     private const string ClassicEnumerator = "BTHENUM";
-    // Without a class GUID SetupAPI requires DIGCF_ALLCLASSES; the enumerator narrows the set to BTHENUM nodes.
+
+    // Bluetooth LE devices (many modern mice and keyboards) are listed under their own enumerator.
+    private const string LowEnergyEnumerator = "BTHLE";
+
+    // Without a class GUID SetupAPI requires DIGCF_ALLCLASSES; the enumerator narrows the set to one enumerator's nodes.
     private const uint DigcfPresent = 0x00000002;
     private const uint DigcfAllClasses = 0x00000004;
     private const int ErrorNoMoreItems = 259;
@@ -28,12 +33,25 @@ public sealed class SetupApiBluetoothPnpSource : IBluetoothPnpSource
 
     public IReadOnlyList<BluetoothPnpNode> EnumerateNodes()
     {
+        // Classic enumerator is required. Failing to open the LE enumerator must not hide classic devices.
+        var nodes = EnumerateByEnumerator(ClassicEnumerator, required: true);
+        nodes.AddRange(EnumerateByEnumerator(LowEnergyEnumerator, required: false));
+        return nodes;
+    }
+
+    private static List<BluetoothPnpNode> EnumerateByEnumerator(string enumerator, bool required)
+    {
         var nodes = new List<BluetoothPnpNode>();
 
-        var set = SetupDiGetClassDevsW(IntPtr.Zero, ClassicEnumerator, IntPtr.Zero, DigcfPresent | DigcfAllClasses);
+        var set = SetupDiGetClassDevsW(IntPtr.Zero, enumerator, IntPtr.Zero, DigcfPresent | DigcfAllClasses);
         if (set == InvalidHandle)
         {
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "SetupDiGetClassDevs failed for BTHENUM");
+            if (required)
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), $"SetupDiGetClassDevs failed for {enumerator}");
+            }
+
+            return nodes;
         }
 
         try

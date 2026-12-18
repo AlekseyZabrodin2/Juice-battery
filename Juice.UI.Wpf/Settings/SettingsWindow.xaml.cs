@@ -147,7 +147,9 @@ public partial class SettingsWindow : Window
                     Headphones = TrayIconHeadphonesBox.IsChecked == true,
                     Other = TrayIconOtherBox.IsChecked == true,
                     HiddenDeviceIds = _hiddenTrayDeviceIds
-                }
+                },
+                // Names are changed from the tray menu, not here: keep whatever is saved right now.
+                CustomDeviceNames = ((App)Application.Current).SettingsService.Current.Application.CustomDeviceNames
             }
         };
     }

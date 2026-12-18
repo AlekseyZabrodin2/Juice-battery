@@ -183,7 +183,8 @@ public partial class App : Application
                 exit: ExitFromTray,
                 notificationsEnabled: settings.Notifications.Enabled,
                 notificationsToggled: OnNotificationsToggled,
-                deviceIconToggled: OnDeviceIconToggled);
+                deviceIconToggled: OnDeviceIconToggled,
+                deviceRenamed: OnDeviceRenamed);
         }
         catch (Exception ex)
         {
@@ -326,6 +327,37 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Saves a custom device name (or removes it when <paramref name="name"/> is null) and refreshes the devices.</summary>
+    private async void OnDeviceRenamed(string deviceId, string? name)
+    {
+        var current = SettingsService.Current;
+        var names = new Dictionary<string, string>(current.Application.CustomDeviceNames, StringComparer.Ordinal);
+        if (name is null)
+        {
+            names.Remove(deviceId);
+        }
+        else
+        {
+            names[deviceId] = name;
+        }
+
+        try
+        {
+            await SaveSettingsAsync(current with
+            {
+                Application = current.Application with { CustomDeviceNames = names }
+            });
+        }
+        catch (Exception ex)
+        {
+            LogManager.GetCurrentClassLogger().Error(ex, "Could not save the custom device name");
+            return;
+        }
+
+        // Pick up the new name right away instead of waiting for the next poll.
+        RefreshFromTray();
+    }
+
     private void StartUpdateSchedule()
     {
         if (!_updates.IsInstalled || !SettingsService.Current.Application.AutoCheckUpdates)
@@ -423,14 +455,18 @@ public partial class App : Application
     {
         // Runs on the monitor thread. The policy keeps state across cycles, so it is evaluated even when
         // notifications are turned off; turning them on again does not replay old alerts.
-        var alerts = _alertPolicy.Evaluate(snapshot.Devices);
+        // Custom names are applied here, so alerts, tray and flyout all show the same name.
+        var devices = DeviceNameOverrides.Apply(
+            snapshot.Devices,
+            SettingsService.Current.Application.CustomDeviceNames);
+        var alerts = _alertPolicy.Evaluate(devices);
 
         _ = Dispatcher.InvokeAsync(() =>
         {
             var settings = SettingsService.Current;
             var monitoring = settings.Monitoring;
             _tray?.UpdateToolTip(
-                snapshot.Devices,
+                devices,
                 monitoring.LowBatteryThreshold,
                 monitoring.CriticalBatteryThreshold,
                 settings.Application.TrayDeviceIcons);

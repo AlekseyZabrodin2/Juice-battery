@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
@@ -20,6 +21,7 @@ public sealed class TrayController : IDisposable
     private readonly Action _openWindow;
     private readonly Action _exit;
     private readonly Action<string, bool> _deviceIconToggled;
+    private readonly Action<string, string?> _deviceRenamed;
     private readonly Dictionary<string, TrayDeviceIconSlot> _deviceIcons = new();
     private IReadOnlyList<DeviceBatteryInfo> _lastDevices = Array.Empty<DeviceBatteryInfo>();
     private int _lastLowThreshold = 20;
@@ -34,12 +36,14 @@ public sealed class TrayController : IDisposable
         Action exit,
         bool notificationsEnabled,
         Action<bool> notificationsToggled,
-        Action<string, bool> deviceIconToggled)
+        Action<string, bool> deviceIconToggled,
+        Action<string, string?> deviceRenamed)
     {
         ArgumentNullException.ThrowIfNull(notificationsToggled);
         _openWindow = openWindow ?? throw new ArgumentNullException(nameof(openWindow));
         _exit = exit ?? throw new ArgumentNullException(nameof(exit));
         _deviceIconToggled = deviceIconToggled ?? throw new ArgumentNullException(nameof(deviceIconToggled));
+        _deviceRenamed = deviceRenamed ?? throw new ArgumentNullException(nameof(deviceRenamed));
 
         _notificationsItem = new MenuItem
         {
@@ -254,22 +258,52 @@ public sealed class TrayController : IDisposable
             {
                 var level = device.BatteryLevel is { } value ? $"{value}%" : "Н/Д";
                 var typeEnabled = _iconVisibility.IsEnabled(NormalizeType(device.DeviceType));
-                var item = new MenuItem
+                var deviceId = device.DeviceId;
+                var deviceName = device.Name;
+
+                // Submenu per device: show/hide its icon, or rename it.
+                var deviceItem = new MenuItem { Header = $"{deviceName} ({level})" };
+
+                var showItem = new MenuItem
                 {
-                    Header = $"{device.Name} ({level})",
+                    Header = "Показывать значок",
                     IsCheckable = true,
-                    IsChecked = typeEnabled && !_iconVisibility.IsDeviceHidden(device.DeviceId),
+                    IsChecked = typeEnabled && !_iconVisibility.IsDeviceHidden(deviceId),
                     IsEnabled = typeEnabled
                 };
+                showItem.Click += (_, _) => _deviceIconToggled(deviceId, showItem.IsChecked);
 
-                var deviceId = device.DeviceId;
-                item.Click += (_, _) => _deviceIconToggled(deviceId, item.IsChecked);
-                menu.Items.Add(item);
+                var renameItem = new MenuItem { Header = "Переименовать…" };
+                // Open after the menu has closed, so the dialog is not shown over a closing popup.
+                renameItem.Click += (_, _) => Application.Current.Dispatcher.BeginInvoke(
+                    () => RenameDevice(deviceId, deviceName));
+
+                deviceItem.Items.Add(showItem);
+                deviceItem.Items.Add(renameItem);
+                menu.Items.Add(deviceItem);
             }
         }
 
         menu.Items.Add(new Separator());
         menu.Items.Add(new MenuItem { Header = "Выход", Command = new RelayCommand(_exit) });
+    }
+
+    private void RenameDevice(string deviceId, string currentName)
+    {
+        var dialog = new RenameDeviceWindow(currentName);
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        // Blank input or "reset" arrives as null: the name from Windows is used again.
+        var newName = dialog.Result;
+        if (string.Equals(newName, currentName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _deviceRenamed(deviceId, newName);
     }
 
     private void TogglePinnedFlyout()

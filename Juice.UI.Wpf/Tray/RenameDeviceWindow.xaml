@@ -1,0 +1,62 @@
+<Window
+    x:Class="Juice.UI.Wpf.Tray.RenameDeviceWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Переименовать устройство"
+    Width="400"
+    Height="210"
+    Background="#1C2128"
+    Foreground="#E6EDF3"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    Topmost="True"
+    WindowStartupLocation="CenterScreen">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock
+            Grid.Row="0"
+            Margin="0,0,0,8"
+            Text="Имя будет показано в карточках, подсказке и уведомлениях. Пустое поле вернёт имя из Windows."
+            TextWrapping="Wrap" />
+
+        <TextBox
+            x:Name="NameBox"
+            Grid.Row="1"
+            MaxLength="64"
+            Padding="6,4" />
+
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button
+                Grid.Column="0"
+                Padding="10,4"
+                Click="Reset_OnClick"
+                Content="Вернуть имя Windows" />
+            <Button
+                Grid.Column="2"
+                Margin="0,0,8,0"
+                Padding="14,4"
+                Click="Cancel_OnClick"
+                Content="Отмена"
+                IsCancel="True" />
+            <Button
+                Grid.Column="3"
+                Padding="14,4"
+                Click="Save_OnClick"
+                Content="Сохранить"
+                IsDefault="True" />
+        </Grid>
+    </Grid>
+</Window>
