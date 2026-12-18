@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Juice.Core.Models;
@@ -38,6 +40,8 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         Theme.UseDarkTitleBar(this);
         VersionText.Text = $"Версия {_updates.CurrentVersion}";
+        var dataFolder = Path.GetDirectoryName(App.SettingsFilePath) ?? string.Empty;
+        DataFolderText.Text = $"Настройки, список устройств и журнал работы хранятся в папке {dataFolder}.";
         FillIntervals(current.Monitoring.RefreshIntervalSeconds);
         FillSoundBoxes();
         Load(current);
@@ -147,7 +151,9 @@ public partial class SettingsWindow : Window
                     Headphones = TrayIconHeadphonesBox.IsChecked == true,
                     Other = TrayIconOtherBox.IsChecked == true,
                     HiddenDeviceIds = _hiddenTrayDeviceIds
-                }
+                },
+                // Names are changed from the tray menu, not here: keep whatever is saved right now.
+                CustomDeviceNames = ((App)Application.Current).SettingsService.Current.Application.CustomDeviceNames
             }
         };
     }
@@ -243,11 +249,7 @@ public partial class SettingsWindow : Window
         var settings = NotificationSoundCatalog.FromChoice(
             LowSoundBox.SelectedItem as NotificationSoundCatalog.SoundChoiceItem,
             _lowCustomPath);
-        var message = _soundPlayer.Preview(settings, critical: false);
-        if (message is not null)
-        {
-            ErrorText.Text = message;
-        }
+        SetError(SoundErrorText, _soundPlayer.Preview(settings, critical: false));
     }
 
     private void CriticalSoundPreview_OnClick(object sender, RoutedEventArgs e)
@@ -255,11 +257,7 @@ public partial class SettingsWindow : Window
         var settings = NotificationSoundCatalog.FromChoice(
             CriticalSoundBox.SelectedItem as NotificationSoundCatalog.SoundChoiceItem,
             _criticalCustomPath);
-        var message = _soundPlayer.Preview(settings, critical: true);
-        if (message is not null)
-        {
-            ErrorText.Text = message;
-        }
+        SetError(SoundErrorText, _soundPlayer.Preview(settings, critical: true));
     }
 
     private void RefreshLabels()
@@ -329,10 +327,11 @@ public partial class SettingsWindow : Window
         var errors = AppSettingsValidator.Validate(settings);
         if (errors.Count > 0)
         {
-            ErrorText.Text = string.Join(" ", errors);
+            SetError(ErrorText, string.Join(" ", errors));
             return;
         }
 
+        SetError(ErrorText, null);
         try
         {
             await _save(settings);
@@ -340,7 +339,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
-            ErrorText.Text = $"Не удалось сохранить настройки: {ex.Message}";
+            SetError(ErrorText, $"Не удалось сохранить настройки: {ex.Message}");
         }
     }
 
@@ -359,6 +358,36 @@ public partial class SettingsWindow : Window
         AutoCheckUpdatesLabelText.Text = AutoCheckUpdatesBox.IsChecked == true
             ? "Автопроверка обновлений"
             : "Ручная проверка обновлений";
+    }
+
+    /// <summary>Opens %LocalAppData%\Juice (settings, known devices, logs) in Explorer.</summary>
+    private void OpenDataFolder_OnClick(object sender, RoutedEventArgs e)
+    {
+        var folder = Path.GetDirectoryName(App.SettingsFilePath);
+        if (string.IsNullOrEmpty(folder))
+        {
+            SetError(DataFolderErrorText, "Не удалось определить папку с данными.");
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+            SetError(DataFolderErrorText, null);
+        }
+        catch (Exception ex)
+        {
+            SetError(DataFolderErrorText, $"Не удалось открыть папку: {ex.Message}");
+        }
+    }
+
+    private static void SetError(TextBlock target, string? message)
+    {
+        var hasError = !string.IsNullOrWhiteSpace(message);
+        target.Text = hasError ? message : string.Empty;
+        target.ToolTip = hasError ? message : null;
+        target.Visibility = hasError ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void CheckUpdates_OnClick(object sender, RoutedEventArgs e)

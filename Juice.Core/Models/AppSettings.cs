@@ -62,6 +62,13 @@ public sealed record ApplicationSettings
 
     /// <summary>Which device-type glyphs appear in the notification area.</summary>
     public TrayDeviceIconSettings TrayDeviceIcons { get; init; } = new();
+
+    /// <summary>User-given display names by DeviceId. A missing entry means the name reported by Windows is used.</summary>
+    public IReadOnlyDictionary<string, string> CustomDeviceNames { get; init; } = NoCustomDeviceNames;
+
+    /// <summary>Shared empty value: records compare dictionaries by reference, so defaults must not create new instances.</summary>
+    public static IReadOnlyDictionary<string, string> NoCustomDeviceNames { get; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
 }
 
 /// <summary>Per-type tray icons next to the main Juice icon. Defaults: all on.</summary>

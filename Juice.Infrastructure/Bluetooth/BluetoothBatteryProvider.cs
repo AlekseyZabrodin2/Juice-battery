@@ -13,7 +13,9 @@ namespace Juice.Infrastructure.Bluetooth;
 /// </summary>
 public sealed class BluetoothBatteryProvider : IDeviceBatteryProvider
 {
+    // Device node of a classic device (BTHENUM) and of a Bluetooth LE device (BTHLE).
     private const string DeviceNodeMarker = "BLUETOOTHDEVICE";
+    private const string LowEnergyDeviceNodeMarker = "BTHLEDEVICE";
 
     // Bluetooth SIG service classes (16-bit UUIDs) that identify audio devices.
     private static readonly string[] AudioServiceIds = ["1108", "110A", "110B", "110E", "111E", "111F"];
@@ -181,7 +183,9 @@ public sealed class BluetoothBatteryProvider : IDeviceBatteryProvider
             return BatteryDeviceType.Headphones;
         }
 
-        if (HasService(nodes, [HidServiceId]))
+        // Bluetooth LE nodes do not carry the HID service id in their instance id, so any LE node counts as a
+        // candidate here; the name decides between keyboard and mouse.
+        if (HasService(nodes, [HidServiceId]) || nodes.Any(node => IsLowEnergyNode(node)))
         {
             if (name.Contains("keyboard", StringComparison.OrdinalIgnoreCase)
                 || name.Contains("клавиат", StringComparison.OrdinalIgnoreCase))
@@ -253,6 +257,9 @@ public sealed class BluetoothBatteryProvider : IDeviceBatteryProvider
         return (devices, after, changed);
     }
 
+    private static bool IsLowEnergyNode(BluetoothPnpNode node) =>
+        node.InstanceId.Contains("BTHLE", StringComparison.OrdinalIgnoreCase);
+
     private static bool HasService(IReadOnlyList<BluetoothPnpNode> nodes, IEnumerable<string> serviceIds)
     {
         var serviceIdList = serviceIds.ToList();
@@ -299,7 +306,8 @@ public sealed class BluetoothBatteryProvider : IDeviceBatteryProvider
         }
 
         var deviceNode = nodes.FirstOrDefault(node =>
-            node.InstanceId.Contains(DeviceNodeMarker, StringComparison.OrdinalIgnoreCase));
+            node.InstanceId.Contains(DeviceNodeMarker, StringComparison.OrdinalIgnoreCase)
+            || node.InstanceId.Contains(LowEnergyDeviceNodeMarker, StringComparison.OrdinalIgnoreCase));
         var name = deviceNode?.FriendlyName
             ?? nodes.Select(node => node.FriendlyName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n))
             ?? address;

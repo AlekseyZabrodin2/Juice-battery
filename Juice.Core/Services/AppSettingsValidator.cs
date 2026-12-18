@@ -77,8 +77,32 @@ public static class AppSettingsValidator
 
         return value with
         {
-            TrayDeviceIcons = icons with { HiddenDeviceIds = hidden }
+            TrayDeviceIcons = icons with { HiddenDeviceIds = hidden },
+            CustomDeviceNames = NormalizeCustomNames(value.CustomDeviceNames)
         };
+    }
+
+    private static IReadOnlyDictionary<string, string> NormalizeCustomNames(IReadOnlyDictionary<string, string>? source)
+    {
+        if (source is null || source.Count == 0)
+        {
+            return ApplicationSettings.NoCustomDeviceNames;
+        }
+
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (deviceId, name) in source)
+        {
+            var normalized = DeviceNameOverrides.Normalize(name);
+            if (!string.IsNullOrWhiteSpace(deviceId) && normalized is not null)
+            {
+                names[deviceId] = normalized;
+            }
+        }
+
+        // Keep the original instance when nothing changed, so equality checks stay stable.
+        var unchanged = names.Count == source.Count
+            && source.All(pair => names.TryGetValue(pair.Key, out var value) && value == pair.Value);
+        return unchanged ? source : names;
     }
 
     private static NotificationSettings NormalizeNotifications(NotificationSettings? notifications)

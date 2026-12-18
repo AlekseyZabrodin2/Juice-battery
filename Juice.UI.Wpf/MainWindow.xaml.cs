@@ -2,6 +2,7 @@
 using System.Windows;
 using Juice.Core.Interfaces;
 using Juice.Core.Models;
+using Juice.Core.Services;
 using Juice.UI.Wpf.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -81,8 +82,13 @@ public partial class MainWindow : Window
         _ = Dispatcher.InvokeAsync(() =>
         {
             // Same thresholds as the tray icons, so card and tray colors always agree.
-            var monitoring = ((App)Application.Current).SettingsService.Current.Monitoring;
-            _viewModel.ApplySnapshot(snapshot, monitoring.LowBatteryThreshold, monitoring.CriticalBatteryThreshold);
+            var settings = ((App)Application.Current).SettingsService.Current;
+            var monitoring = settings.Monitoring;
+            var named = snapshot with
+            {
+                Devices = DeviceNameOverrides.Apply(snapshot.Devices, settings.Application.CustomDeviceNames)
+            };
+            _viewModel.ApplySnapshot(named, monitoring.LowBatteryThreshold, monitoring.CriticalBatteryThreshold);
         });
     }
 }
