@@ -66,10 +66,16 @@ public sealed record ApplicationSettings
     /// <summary>User-given display names by DeviceId. A missing entry means the name reported by Windows is used.</summary>
     public IReadOnlyDictionary<string, string> CustomDeviceNames { get; init; } = NoCustomDeviceNames;
 
+    /// <summary>Where the user dragged the pinned tray panel. Null: the panel opens next to the tray icon.</summary>
+    public PinnedFlyoutPosition? PinnedFlyoutPosition { get; init; }
+
     /// <summary>Shared empty value: records compare dictionaries by reference, so defaults must not create new instances.</summary>
     public static IReadOnlyDictionary<string, string> NoCustomDeviceNames { get; } =
         new Dictionary<string, string>(StringComparer.Ordinal);
 }
+
+/// <summary>Top-left corner of the pinned panel in physical screen pixels.</summary>
+public sealed record PinnedFlyoutPosition(int X, int Y);
 
 /// <summary>Per-type tray icons next to the main Juice icon. Defaults: all on.</summary>
 public sealed record TrayDeviceIconSettings

@@ -169,7 +169,9 @@ public partial class SettingsWindow : Window
                     BlinkIntervalSeconds = Math.Round(BlinkIntervalSlider.Value, 1)
                 },
                 // Names are changed from the tray menu, not here: keep whatever is saved right now.
-                CustomDeviceNames = ((App)Application.Current).SettingsService.Current.Application.CustomDeviceNames
+                CustomDeviceNames = ((App)Application.Current).SettingsService.Current.Application.CustomDeviceNames,
+                // Panel position is changed by dragging the panel, not here: keep the saved value.
+                PinnedFlyoutPosition = ((App)Application.Current).SettingsService.Current.Application.PinnedFlyoutPosition
             }
         };
     }

@@ -23,7 +23,6 @@ internal sealed class TrayDeviceIconSlot : IDisposable
         string deviceId,
         BatteryDeviceType deviceType,
         Action openWindow,
-        Action leftClick,
         ContextMenu contextMenu)
     {
         DeviceId = deviceId;
@@ -38,7 +37,6 @@ internal sealed class TrayDeviceIconSlot : IDisposable
             CustomName = $"Juice.{deviceType}.{id:N}",
             ToolTipText = string.Empty,
             ContextMenu = contextMenu,
-            LeftClickCommand = new RelayCommand(leftClick),
             DoubleClickCommand = new RelayCommand(openWindow),
             NoLeftClickDelay = false
         };

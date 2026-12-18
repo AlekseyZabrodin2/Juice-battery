@@ -186,7 +186,9 @@ public partial class App : Application
                 notificationsToggled: OnNotificationsToggled,
                 deviceIconToggled: OnDeviceIconToggled,
                 devicePercentageToggled: OnDevicePercentageToggled,
-                deviceRenamed: OnDeviceRenamed);
+                deviceRenamed: OnDeviceRenamed,
+                savedFlyoutPosition: settings.Application.PinnedFlyoutPosition,
+                flyoutMoved: OnFlyoutMoved);
         }
         catch (Exception ex)
         {
@@ -345,6 +347,23 @@ public partial class App : Application
         catch (Exception ex)
         {
             LogManager.GetCurrentClassLogger().Error(ex, "Could not save tray device percentage mode");
+        }
+    }
+
+    /// <summary>Remembers where the user dragged the pinned tray panel (physical pixels).</summary>
+    private async void OnFlyoutMoved(PinnedFlyoutPosition position)
+    {
+        var current = SettingsService.Current;
+        try
+        {
+            await SaveSettingsAsync(current with
+            {
+                Application = current.Application with { PinnedFlyoutPosition = position }
+            });
+        }
+        catch (Exception ex)
+        {
+            LogManager.GetCurrentClassLogger().Error(ex, "Could not save the tray panel position");
         }
     }
 

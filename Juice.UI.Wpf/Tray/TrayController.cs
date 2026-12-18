@@ -42,9 +42,12 @@ public sealed class TrayController : IDisposable
         Action<bool> notificationsToggled,
         Action<string, bool> deviceIconToggled,
         Action<string, bool> devicePercentageToggled,
-        Action<string, string?> deviceRenamed)
+        Action<string, string?> deviceRenamed,
+        PinnedFlyoutPosition? savedFlyoutPosition,
+        Action<PinnedFlyoutPosition> flyoutMoved)
     {
         ArgumentNullException.ThrowIfNull(notificationsToggled);
+        ArgumentNullException.ThrowIfNull(flyoutMoved);
         _openWindow = openWindow ?? throw new ArgumentNullException(nameof(openWindow));
         _exit = exit ?? throw new ArgumentNullException(nameof(exit));
         _deviceIconToggled = deviceIconToggled ?? throw new ArgumentNullException(nameof(deviceIconToggled));
@@ -66,8 +69,11 @@ public sealed class TrayController : IDisposable
             IsChecked = false
         };
         _pinItem.Click += (_, _) => _flyout.SetPinned(_pinItem.IsChecked);
-
         _flyout.PinChanged += pinned => _pinItem.IsChecked = pinned;
+
+        // The tray icons never toggle the panel: only the pin button and this menu item do.
+        _flyout.SavedPosition = savedFlyoutPosition is null ? null : (savedFlyoutPosition.X, savedFlyoutPosition.Y);
+        _flyout.PositionChanged += (x, y) => flyoutMoved(new PinnedFlyoutPosition(x, y));
 
         var menu = new ContextMenu();
         menu.Items.Add(new MenuItem { Header = "Открыть", Command = new RelayCommand(openWindow) });
@@ -87,8 +93,7 @@ public sealed class TrayController : IDisposable
             ToolTipText = string.Empty,
             Icon = TrayIconFactory.CreateIcon(),
             ContextMenu = menu,
-            // Single click toggles the pinned device strip; double-click opens the main window.
-            LeftClickCommand = new RelayCommand(TogglePinnedFlyout),
+            // Double-click opens the main window; single click does nothing.
             DoubleClickCommand = new RelayCommand(openWindow),
             NoLeftClickDelay = false
         };
@@ -207,7 +212,6 @@ public sealed class TrayController : IDisposable
                     device.DeviceId,
                     type,
                     openWindow: _openWindow,
-                    leftClick: TogglePinnedFlyout,
                     contextMenu: CreateDeviceContextMenu());
                 _deviceIcons[device.DeviceId] = slot;
             }
@@ -359,11 +363,6 @@ public sealed class TrayController : IDisposable
         }
 
         _deviceRenamed(deviceId, newName);
-    }
-
-    private void TogglePinnedFlyout()
-    {
-        _flyout.SetPinned(!_flyout.IsPinned);
     }
 
     private void ShowFlyout()
