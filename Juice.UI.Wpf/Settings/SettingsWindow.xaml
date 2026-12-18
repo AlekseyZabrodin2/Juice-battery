@@ -74,7 +74,7 @@
                                 <Setter TargetName="TabBorder" Property="Margin" Value="0,0,4,0" />
                                 <Setter TargetName="TabBorder" Property="Background" Value="#2D333B" />
                                 <Setter TargetName="TabBorder" Property="BorderBrush" Value="#444C56" />
-                                <Setter TargetName="TopAccent" Property="Background" Value="#58A6FF" />
+                                <Setter TargetName="TopAccent" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
                                 <Setter Property="Foreground" Value="#FFFFFF" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -103,18 +103,20 @@
                                 CornerRadius="9" />
                             <Ellipse
                                 x:Name="Thumb"
-                                Width="12"
-                                Height="12"
-                                Margin="3,2"
+                                Width="14"
+                                Height="14"
+                                Margin="2"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center"
-                                Fill="#E6EDF3" />
+                                Fill="#FFFFFF"
+                                Stroke="#484F58"
+                                StrokeThickness="1" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Track" Property="Background" Value="#238636" />
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
                                 <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right" />
-                                <Setter TargetName="Thumb" Property="Margin" Value="3,2" />
+                                <Setter TargetName="Thumb" Property="Margin" Value="2" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="Track" Property="Opacity" Value="0.45" />
