@@ -17,6 +17,7 @@ internal sealed class TrayDeviceIconSlot : IDisposable
     private DrawingIcon? _glyphIcon;
     private DrawingIcon? _percentIcon;
     private bool _showDigitsPhase;
+    private bool _created;
     private string _signature = string.Empty;
 
     public TrayDeviceIconSlot(
@@ -43,8 +44,8 @@ internal sealed class TrayDeviceIconSlot : IDisposable
 
         // Native tip for this device only (name + %). The main Juice icon keeps the shared flyout.
         _icon.TrayIcon.UseStandardTooltip = true;
-        _icon.ForceCreate(false);
-        _icon.TrayIcon.UseStandardTooltip = true;
+        // The icon is registered in the first Update, once its image is set. Registering an icon with no image
+        // first makes some shell replacements (StartAllBack) drop it from the notification area.
     }
 
     public string DeviceId { get; }
@@ -103,6 +104,14 @@ internal sealed class TrayDeviceIconSlot : IDisposable
 
         _icon.ToolTipText = tooltip;
         _icon.TrayIcon.UseStandardTooltip = true;
+
+        if (!_created)
+        {
+            // First registration: the icon already has its image and tooltip.
+            _icon.ForceCreate(false);
+            _icon.TrayIcon.UseStandardTooltip = true;
+            _created = true;
+        }
     }
 
     /// <summary>Switches between the cached glyph and percentage icons without re-rendering.</summary>
