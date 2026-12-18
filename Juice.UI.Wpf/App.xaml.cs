@@ -2,6 +2,7 @@
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
+using Juice.Core.Enums;
 using Juice.Core.Interfaces;
 using Juice.Core.Models;
 using Juice.Core.Services;
@@ -184,6 +185,7 @@ public partial class App : Application
                 notificationsEnabled: settings.Notifications.Enabled,
                 notificationsToggled: OnNotificationsToggled,
                 deviceIconToggled: OnDeviceIconToggled,
+                devicePercentageToggled: OnDevicePercentageToggled,
                 deviceRenamed: OnDeviceRenamed);
         }
         catch (Exception ex)
@@ -324,6 +326,25 @@ public partial class App : Application
         catch (Exception ex)
         {
             LogManager.GetCurrentClassLogger().Error(ex, "Could not save tray device icon visibility");
+        }
+    }
+
+    private async void OnDevicePercentageToggled(string deviceId, bool showPercentage)
+    {
+        var current = SettingsService.Current;
+        try
+        {
+            await SaveSettingsAsync(current with
+            {
+                Application = current.Application with
+                {
+                    TrayDeviceIcons = current.Application.TrayDeviceIcons.WithDevicePercentage(deviceId, showPercentage)
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            LogManager.GetCurrentClassLogger().Error(ex, "Could not save tray device percentage mode");
         }
     }
 

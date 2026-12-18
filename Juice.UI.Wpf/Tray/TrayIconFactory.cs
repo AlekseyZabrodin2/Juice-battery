@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -33,6 +34,33 @@ public static class TrayIconFactory
         using var png = RenderTypePng(type, batteryLevel, connectionState, lowThreshold, criticalThreshold);
         return FromPng(png);
     }
+
+    public static DrawingIcon CreateBatteryPercentageIcon(
+        int? batteryLevel,
+        DeviceConnectionState connectionState,
+        int lowThreshold,
+        int criticalThreshold)
+    {
+        using var png = RenderPercentagePng(batteryLevel, connectionState, lowThreshold, criticalThreshold);
+        return FromPng(png);
+    }
+
+    /// <summary>WPF image of the device-type glyph for in-window previews (same rendering as the tray icon).</summary>
+    public static ImageSource CreateDeviceTypePreview(
+        BatteryDeviceType type,
+        int? batteryLevel,
+        DeviceConnectionState connectionState,
+        int lowThreshold,
+        int criticalThreshold) =>
+        RenderToBitmap(BuildTypeVisual(type, batteryLevel, connectionState, lowThreshold, criticalThreshold));
+
+    /// <summary>WPF image of the numeric battery percentage for in-window previews.</summary>
+    public static ImageSource CreateBatteryPercentagePreview(
+        int? batteryLevel,
+        DeviceConnectionState connectionState,
+        int lowThreshold,
+        int criticalThreshold) =>
+        RenderToBitmap(BuildPercentageVisual(batteryLevel, connectionState, lowThreshold, criticalThreshold));
 
     private static DrawingIcon FromPng(MemoryStream png)
     {
@@ -71,6 +99,14 @@ public static class TrayIconFactory
         int? batteryLevel,
         DeviceConnectionState connectionState,
         int lowThreshold,
+        int criticalThreshold) =>
+        Encode(BuildTypeVisual(type, batteryLevel, connectionState, lowThreshold, criticalThreshold));
+
+    private static DrawingVisual BuildTypeVisual(
+        BatteryDeviceType type,
+        int? batteryLevel,
+        DeviceConnectionState connectionState,
+        int lowThreshold,
         int criticalThreshold)
     {
         var brush = Theme.BatteryLevelBrush(batteryLevel, connectionState, lowThreshold, criticalThreshold);
@@ -80,7 +116,50 @@ public static class TrayIconFactory
             DrawTypeGlyph(context, type, brush);
         }
 
-        return Encode(visual);
+        return visual;
+    }
+
+    private static MemoryStream RenderPercentagePng(
+        int? batteryLevel,
+        DeviceConnectionState connectionState,
+        int lowThreshold,
+        int criticalThreshold) =>
+        Encode(BuildPercentageVisual(batteryLevel, connectionState, lowThreshold, criticalThreshold));
+
+    private static DrawingVisual BuildPercentageVisual(
+        int? batteryLevel,
+        DeviceConnectionState connectionState,
+        int lowThreshold,
+        int criticalThreshold)
+    {
+        var brush = Theme.BatteryLevelBrush(batteryLevel, connectionState, lowThreshold, criticalThreshold);
+        var text = batteryLevel is { } level
+            ? Math.Clamp(level, 0, 100).ToString(CultureInfo.InvariantCulture)
+            : "--";
+
+        // Large bold digits filling the 64x64 slot for legibility at 16px.
+        var fontSize = text.Length >= 3 ? 34.0 : 48.0;
+        var typeface = new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Condensed);
+        var formatted = new FormattedText(
+            text,
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            typeface,
+            fontSize,
+            brush,
+            pixelsPerDip: 1.0);
+
+        var origin = new Point(
+            (Size - formatted.Width) / 2.0,
+            (Size - formatted.Height) / 2.0);
+
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawText(formatted, origin);
+        }
+
+        return visual;
     }
 
     private static void DrawTypeGlyph(DrawingContext context, BatteryDeviceType type, Brush brush)
@@ -174,10 +253,17 @@ public static class TrayIconFactory
         }
     }
 
-    private static MemoryStream Encode(DrawingVisual visual)
+    private static RenderTargetBitmap RenderToBitmap(DrawingVisual visual)
     {
         var rendered = new RenderTargetBitmap(Size, Size, 96, 96, PixelFormats.Pbgra32);
         rendered.Render(visual);
+        rendered.Freeze();
+        return rendered;
+    }
+
+    private static MemoryStream Encode(DrawingVisual visual)
+    {
+        var rendered = RenderToBitmap(visual);
 
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(rendered));

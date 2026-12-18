@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
@@ -21,8 +22,11 @@ public sealed class TrayController : IDisposable
     private readonly Action _openWindow;
     private readonly Action _exit;
     private readonly Action<string, bool> _deviceIconToggled;
+    private readonly Action<string, bool> _devicePercentageToggled;
     private readonly Action<string, string?> _deviceRenamed;
     private readonly Dictionary<string, TrayDeviceIconSlot> _deviceIcons = new();
+    private readonly DispatcherTimer _alternateTimer;
+    private bool _showDigitsPhase;
     private IReadOnlyList<DeviceBatteryInfo> _lastDevices = Array.Empty<DeviceBatteryInfo>();
     private int _lastLowThreshold = 20;
     private int _lastCriticalThreshold = 10;
@@ -37,12 +41,14 @@ public sealed class TrayController : IDisposable
         bool notificationsEnabled,
         Action<bool> notificationsToggled,
         Action<string, bool> deviceIconToggled,
+        Action<string, bool> devicePercentageToggled,
         Action<string, string?> deviceRenamed)
     {
         ArgumentNullException.ThrowIfNull(notificationsToggled);
         _openWindow = openWindow ?? throw new ArgumentNullException(nameof(openWindow));
         _exit = exit ?? throw new ArgumentNullException(nameof(exit));
         _deviceIconToggled = deviceIconToggled ?? throw new ArgumentNullException(nameof(deviceIconToggled));
+        _devicePercentageToggled = devicePercentageToggled ?? throw new ArgumentNullException(nameof(devicePercentageToggled));
         _deviceRenamed = deviceRenamed ?? throw new ArgumentNullException(nameof(deviceRenamed));
 
         _notificationsItem = new MenuItem
@@ -93,6 +99,9 @@ public sealed class TrayController : IDisposable
         _icon.TrayIcon.UseStandardTooltip = false;
         _icon.ToolTipText = string.Empty;
         _icon.TrayMouseMove += (_, _) => ShowFlyout();
+
+        _alternateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(_iconVisibility.BlinkIntervalSeconds) };
+        _alternateTimer.Tick += (_, _) => ToggleAlternatePhase();
     }
 
     public bool NotificationsEnabled => _notificationsItem.IsChecked;
@@ -120,6 +129,7 @@ public sealed class TrayController : IDisposable
         if (iconVisibility is not null)
         {
             _iconVisibility = iconVisibility;
+            ApplyBlinkInterval();
         }
 
         _flyout.Update(devices, lowThreshold, criticalThreshold);
@@ -133,6 +143,7 @@ public sealed class TrayController : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         _iconVisibility = visibility;
+        ApplyBlinkInterval();
         SyncDeviceIcons(_lastDevices, _lastLowThreshold, _lastCriticalThreshold);
     }
 
@@ -152,6 +163,7 @@ public sealed class TrayController : IDisposable
         }
 
         _disposed = true;
+        _alternateTimer.Stop();
         _flyout.Close();
 
         foreach (var slot in _deviceIcons.Values)
@@ -205,7 +217,40 @@ public sealed class TrayController : IDisposable
                 device.BatteryLevel,
                 device.ConnectionState,
                 lowThreshold,
-                criticalThreshold);
+                criticalThreshold,
+                _iconVisibility.ShowsPercentage(device.DeviceId),
+                _showDigitsPhase);
+        }
+
+        UpdateAlternateTimer();
+    }
+
+    private void UpdateAlternateTimer()
+    {
+        var anyAlternating = _deviceIcons.Values.Any(slot => slot.IsAlternating);
+        if (anyAlternating && !_alternateTimer.IsEnabled)
+        {
+            _alternateTimer.Start();
+        }
+        else if (!anyAlternating && _alternateTimer.IsEnabled)
+        {
+            _alternateTimer.Stop();
+            _showDigitsPhase = false;
+        }
+    }
+
+    /// <summary>Applies the blink interval from settings. Changing the interval of a running timer is safe.</summary>
+    private void ApplyBlinkInterval()
+    {
+        _alternateTimer.Interval = TimeSpan.FromSeconds(_iconVisibility.BlinkIntervalSeconds);
+    }
+
+    private void ToggleAlternatePhase()
+    {
+        _showDigitsPhase = !_showDigitsPhase;
+        foreach (var slot in _deviceIcons.Values)
+        {
+            slot.SetAlternatePhase(_showDigitsPhase);
         }
     }
 
@@ -273,12 +318,22 @@ public sealed class TrayController : IDisposable
                 };
                 showItem.Click += (_, _) => _deviceIconToggled(deviceId, showItem.IsChecked);
 
+                var percentItem = new MenuItem
+                {
+                    Header = "Проценты при низком заряде",
+                    IsCheckable = true,
+                    IsChecked = _iconVisibility.ShowsPercentage(deviceId),
+                    IsEnabled = typeEnabled && !_iconVisibility.IsDeviceHidden(deviceId)
+                };
+                percentItem.Click += (_, _) => _devicePercentageToggled(deviceId, percentItem.IsChecked);
+
                 var renameItem = new MenuItem { Header = "Переименовать…" };
                 // Open after the menu has closed, so the dialog is not shown over a closing popup.
                 renameItem.Click += (_, _) => Application.Current.Dispatcher.BeginInvoke(
                     () => RenameDevice(deviceId, deviceName));
 
                 deviceItem.Items.Add(showItem);
+                deviceItem.Items.Add(percentItem);
                 deviceItem.Items.Add(renameItem);
                 menu.Items.Add(deviceItem);
             }

@@ -85,6 +85,12 @@ public sealed record TrayDeviceIconSettings
     /// <summary>DeviceIds explicitly hidden from the notification area via the tray icon context menu.</summary>
     public IReadOnlyList<string> HiddenDeviceIds { get; init; } = Array.Empty<string>();
 
+    /// <summary>DeviceIds whose tray icon displays the numeric battery percentage instead of the device-type glyph.</summary>
+    public IReadOnlyList<string> PercentageDeviceIds { get; init; } = Array.Empty<string>();
+
+    /// <summary>How often a low-battery icon alternates between the device glyph and the digits, in seconds.</summary>
+    public double BlinkIntervalSeconds { get; init; } = 2.5;
+
     public bool IsEnabled(BatteryDeviceType type) => type switch
     {
         BatteryDeviceType.Mouse => Mouse,
@@ -109,5 +115,22 @@ public sealed record TrayDeviceIconSettings
         }
 
         return this with { HiddenDeviceIds = updated };
+    }
+
+    public bool ShowsPercentage(string deviceId) =>
+        PercentageDeviceIds.Contains(deviceId, StringComparer.Ordinal);
+
+    public TrayDeviceIconSettings WithDevicePercentage(string deviceId, bool showPercentage)
+    {
+        var updated = PercentageDeviceIds
+            .Where(id => !string.Equals(id, deviceId, StringComparison.Ordinal))
+            .ToList();
+
+        if (showPercentage)
+        {
+            updated.Add(deviceId);
+        }
+
+        return this with { PercentageDeviceIds = updated };
     }
 }
