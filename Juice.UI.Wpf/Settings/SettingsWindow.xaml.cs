@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Juice.Core.Models;
@@ -38,6 +40,8 @@ public partial class SettingsWindow : Window
         InitializeComponent();
         Theme.UseDarkTitleBar(this);
         VersionText.Text = $"Версия {_updates.CurrentVersion}";
+        var dataFolder = Path.GetDirectoryName(App.SettingsFilePath) ?? string.Empty;
+        DataFolderText.Text = $"Настройки, список устройств и журнал работы хранятся в папке {dataFolder}.";
         FillIntervals(current.Monitoring.RefreshIntervalSeconds);
         FillSoundBoxes();
         Load(current);
@@ -361,6 +365,28 @@ public partial class SettingsWindow : Window
         AutoCheckUpdatesLabelText.Text = AutoCheckUpdatesBox.IsChecked == true
             ? "Автопроверка обновлений"
             : "Ручная проверка обновлений";
+    }
+
+    /// <summary>Opens %LocalAppData%\Juice (settings, known devices, logs) in Explorer.</summary>
+    private void OpenDataFolder_OnClick(object sender, RoutedEventArgs e)
+    {
+        var folder = Path.GetDirectoryName(App.SettingsFilePath);
+        if (string.IsNullOrEmpty(folder))
+        {
+            ErrorText.Text = "Не удалось определить папку с данными.";
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(folder);
+            Process.Start(new ProcessStartInfo { FileName = folder, UseShellExecute = true });
+            ErrorText.Text = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            ErrorText.Text = $"Не удалось открыть папку: {ex.Message}";
+        }
     }
 
     private async void CheckUpdates_OnClick(object sender, RoutedEventArgs e)
