@@ -187,6 +187,7 @@ public partial class App : Application
                 deviceIconToggled: OnDeviceIconToggled,
                 devicePercentageToggled: OnDevicePercentageToggled,
                 deviceRenamed: OnDeviceRenamed,
+                flyoutEnabled: settings.Application.ShowTrayFlyout,
                 savedFlyoutPosition: settings.Application.PinnedFlyoutPosition,
                 flyoutMoved: OnFlyoutMoved);
         }
@@ -251,6 +252,7 @@ public partial class App : Application
             : ShutdownMode.OnMainWindowClose;
 
         _tray?.SetNotificationsEnabled(settings.Notifications.Enabled);
+        _tray?.SetFlyoutEnabled(settings.Application.ShowTrayFlyout);
         _tray?.SetDeviceIconVisibility(settings.Application.TrayDeviceIcons ?? new TrayDeviceIconSettings());
 
         if (_monitor is not null)

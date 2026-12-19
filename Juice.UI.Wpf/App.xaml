@@ -1,7 +1,7 @@
-﻿<Application x:Class="Juice.UI.Wpf.App"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             ThemeMode="Dark">
-    <Application.Resources>
-    </Application.Resources>
+﻿<Application
+    x:Class="Juice.UI.Wpf.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    ThemeMode="Dark">
+    <Application.Resources />
 </Application>

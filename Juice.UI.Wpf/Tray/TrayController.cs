@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
@@ -31,6 +33,7 @@ public sealed class TrayController : IDisposable
     private int _lastLowThreshold = 20;
     private int _lastCriticalThreshold = 10;
     private TrayDeviceIconSettings _iconVisibility = new();
+    private bool _flyoutEnabled = true;
     private bool _disposed;
 
     public TrayController(
@@ -43,6 +46,7 @@ public sealed class TrayController : IDisposable
         Action<string, bool> deviceIconToggled,
         Action<string, bool> devicePercentageToggled,
         Action<string, string?> deviceRenamed,
+        bool flyoutEnabled,
         PinnedFlyoutPosition? savedFlyoutPosition,
         Action<PinnedFlyoutPosition> flyoutMoved)
     {
@@ -62,11 +66,13 @@ public sealed class TrayController : IDisposable
         };
         _notificationsItem.Click += (_, _) => notificationsToggled(_notificationsItem.IsChecked);
 
+        _flyoutEnabled = flyoutEnabled;
         _pinItem = new MenuItem
         {
             Header = "Закрепить панель заряда",
             IsCheckable = true,
-            IsChecked = false
+            IsChecked = false,
+            Visibility = flyoutEnabled ? Visibility.Visible : Visibility.Collapsed
         };
         _pinItem.Click += (_, _) => _flyout.SetPinned(_pinItem.IsChecked);
         _flyout.PinChanged += pinned => _pinItem.IsChecked = pinned;
@@ -82,7 +88,7 @@ public sealed class TrayController : IDisposable
         menu.Items.Add(_notificationsItem);
         menu.Items.Add(new MenuItem { Header = "Настройки...", Command = new RelayCommand(openSettings) });
         menu.Items.Add(new Separator());
-        menu.Items.Add(new MenuItem { Header = "Выход", Command = new RelayCommand(exit) });
+        menu.Items.Add(new MenuItem { Header = "Закрыть программу", Command = new RelayCommand(exit) });
 
         _icon = new TaskbarIcon
         {
@@ -115,6 +121,18 @@ public sealed class TrayController : IDisposable
     public void SetNotificationsEnabled(bool enabled)
     {
         _notificationsItem.IsChecked = enabled;
+    }
+
+    /// <summary>Enables or disables the hover/pinned battery flyout.</summary>
+    public void SetFlyoutEnabled(bool enabled)
+    {
+        _flyoutEnabled = enabled;
+        _pinItem.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        if (!enabled)
+        {
+            _flyout.SetPinned(false);
+            _flyout.Hide();
+        }
     }
 
     /// <summary>Refreshes the flyout and per-device tray icons. Must be called on the UI thread.</summary>
@@ -212,7 +230,7 @@ public sealed class TrayController : IDisposable
                     device.DeviceId,
                     type,
                     openWindow: _openWindow,
-                    contextMenu: CreateDeviceContextMenu());
+                    contextMenu: CreateDeviceContextMenu(device.DeviceId));
                 _deviceIcons[device.DeviceId] = slot;
             }
 
@@ -223,6 +241,7 @@ public sealed class TrayController : IDisposable
                 lowThreshold,
                 criticalThreshold,
                 _iconVisibility.ShowsPercentage(device.DeviceId),
+                _iconVisibility.AlwaysBlinkPercentage,
                 _showDigitsPhase);
         }
 
@@ -280,14 +299,14 @@ public sealed class TrayController : IDisposable
         _ => 4
     };
 
-    private ContextMenu CreateDeviceContextMenu()
+    private ContextMenu CreateDeviceContextMenu(string clickedDeviceId)
     {
         var menu = new ContextMenu();
-        menu.Opened += (_, _) => PopulateDeviceContextMenu(menu);
+        menu.Opened += (_, _) => PopulateDeviceContextMenu(menu, clickedDeviceId);
         return menu;
     }
 
-    private void PopulateDeviceContextMenu(ContextMenu menu)
+    private void PopulateDeviceContextMenu(ContextMenu menu, string clickedDeviceId)
     {
         menu.Items.Clear();
 
@@ -303,48 +322,91 @@ public sealed class TrayController : IDisposable
         }
         else
         {
-            foreach (var device in ordered)
+            var clicked = ordered.FirstOrDefault(d => string.Equals(d.DeviceId, clickedDeviceId, StringComparison.Ordinal));
+            var others = clicked is null
+                ? ordered
+                : ordered.Where(d => !string.Equals(d.DeviceId, clickedDeviceId, StringComparison.Ordinal)).ToList();
+
+            if (clicked is not null)
             {
-                var level = device.BatteryLevel is { } value ? $"{value}%" : "Н/Д";
-                var typeEnabled = _iconVisibility.IsEnabled(NormalizeType(device.DeviceType));
-                var deviceId = device.DeviceId;
-                var deviceName = device.Name;
-
-                // Submenu per device: show/hide its icon, or rename it.
-                var deviceItem = new MenuItem { Header = $"{deviceName} ({level})" };
-
-                var showItem = new MenuItem
+                menu.Items.Add(CreateDeviceMenuItem(clicked, isCurrent: true));
+                if (others.Count > 0)
                 {
-                    Header = "Показывать значок",
-                    IsCheckable = true,
-                    IsChecked = typeEnabled && !_iconVisibility.IsDeviceHidden(deviceId),
-                    IsEnabled = typeEnabled
-                };
-                showItem.Click += (_, _) => _deviceIconToggled(deviceId, showItem.IsChecked);
+                    menu.Items.Add(new Separator());
+                }
+            }
 
-                var percentItem = new MenuItem
-                {
-                    Header = "Проценты при низком заряде",
-                    IsCheckable = true,
-                    IsChecked = _iconVisibility.ShowsPercentage(deviceId),
-                    IsEnabled = typeEnabled && !_iconVisibility.IsDeviceHidden(deviceId)
-                };
-                percentItem.Click += (_, _) => _devicePercentageToggled(deviceId, percentItem.IsChecked);
-
-                var renameItem = new MenuItem { Header = "Переименовать…" };
-                // Open after the menu has closed, so the dialog is not shown over a closing popup.
-                renameItem.Click += (_, _) => Application.Current.Dispatcher.BeginInvoke(
-                    () => RenameDevice(deviceId, deviceName));
-
-                deviceItem.Items.Add(showItem);
-                deviceItem.Items.Add(percentItem);
-                deviceItem.Items.Add(renameItem);
-                menu.Items.Add(deviceItem);
+            foreach (var device in others)
+            {
+                menu.Items.Add(CreateDeviceMenuItem(device, isCurrent: false));
             }
         }
 
         menu.Items.Add(new Separator());
-        menu.Items.Add(new MenuItem { Header = "Выход", Command = new RelayCommand(_exit) });
+        menu.Items.Add(new MenuItem { Header = "Закрыть программу", Command = new RelayCommand(_exit) });
+    }
+
+    private MenuItem CreateDeviceMenuItem(DeviceBatteryInfo device, bool isCurrent)
+    {
+        var level = device.BatteryLevel is { } value ? $"{value}%" : "Н/Д";
+        var typeEnabled = _iconVisibility.IsEnabled(NormalizeType(device.DeviceType));
+        var deviceId = device.DeviceId;
+        var deviceName = device.Name;
+
+        // Submenu per device: show/hide its icon, toggle percentage, or rename it.
+        var deviceItem = new MenuItem { Header = $"{deviceName} ({level})  " };
+        if (isCurrent)
+        {
+            var accent = Application.Current.TryFindResource("AccentFillColorDefaultBrush") as Brush
+                ?? SystemColors.AccentColorBrush;
+            deviceItem.Icon = new Grid
+            {
+                // Wider slot than the dot: keeps more space between the dot and the device name.
+                Width = 20,
+                Height = 16,
+                Children =
+                {
+                    new Ellipse
+                    {
+                        Width = 8,
+                        Height = 8,
+                        Fill = accent,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                }
+            };
+        }
+
+        var showItem = new MenuItem
+        {
+            Header = "Показывать значок",
+            IsCheckable = true,
+            IsChecked = typeEnabled && !_iconVisibility.IsDeviceHidden(deviceId),
+            IsEnabled = typeEnabled
+        };
+        showItem.Click += (_, _) => _deviceIconToggled(deviceId, showItem.IsChecked);
+
+        var percentItem = new MenuItem
+        {
+            Header = _iconVisibility.AlwaysBlinkPercentage
+                ? "Показывать проценты"
+                : "Проценты при низком заряде",
+            IsCheckable = true,
+            IsChecked = _iconVisibility.ShowsPercentage(deviceId),
+            IsEnabled = typeEnabled && !_iconVisibility.IsDeviceHidden(deviceId)
+        };
+        percentItem.Click += (_, _) => _devicePercentageToggled(deviceId, percentItem.IsChecked);
+
+        var renameItem = new MenuItem { Header = "Переименовать…" };
+        // Open after the menu has closed, so the dialog is not shown over a closing popup.
+        renameItem.Click += (_, _) => Application.Current.Dispatcher.BeginInvoke(
+            () => RenameDevice(deviceId, deviceName));
+
+        deviceItem.Items.Add(showItem);
+        deviceItem.Items.Add(percentItem);
+        deviceItem.Items.Add(renameItem);
+        return deviceItem;
     }
 
     private void RenameDevice(string deviceId, string currentName)
@@ -367,7 +429,7 @@ public sealed class TrayController : IDisposable
 
     private void ShowFlyout()
     {
-        if (_flyout.IsPinned)
+        if (!_flyoutEnabled || _flyout.IsPinned)
         {
             return;
         }
