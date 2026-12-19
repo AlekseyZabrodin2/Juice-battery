@@ -5,7 +5,7 @@
     xmlns:settings="clr-namespace:Juice.UI.Wpf.Settings"
     Title="Настройки Juice"
     Width="640"
-    Height="690"
+    Height="760"
     Background="#1C2128"
     Foreground="#E6EDF3"
     Icon="pack://application:,,,/Assets/Juice.ico"
@@ -22,10 +22,12 @@
                         <DockPanel>
                             <!--  Two fixed rows: tabs 1-3 on top, tabs 4-5 below. The row with the selected tab moves next to the content.  -->
                             <settings:TabRowsPanel
+                                Panel.ZIndex="1"
                                 DockPanel.Dock="Top"
                                 FirstRowCount="3"
                                 IsItemsHost="True" />
                             <Border
+                                x:Name="ContentBorder"
                                 Padding="14,6,14,12"
                                 Background="#2D333B"
                                 BorderBrush="#444C56"
@@ -34,6 +36,15 @@
                                 <ContentPresenter ContentSource="SelectedContent" />
                             </Border>
                         </DockPanel>
+                        <ControlTemplate.Triggers>
+                            <!--  Leftmost tab in either row (index 0 or 3) meets the left edge: square top-left corner.  -->
+                            <Trigger Property="SelectedIndex" Value="0">
+                                <Setter TargetName="ContentBorder" Property="CornerRadius" Value="0,6,6,6" />
+                            </Trigger>
+                            <Trigger Property="SelectedIndex" Value="3">
+                                <Setter TargetName="ContentBorder" Property="CornerRadius" Value="0,6,6,6" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -70,8 +81,8 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
-                                <!--  Selected tab touches the content: no bottom gap, flat bottom corners.  -->
-                                <Setter TargetName="TabBorder" Property="Margin" Value="0,0,4,0" />
+                                <!--  Selected tab overlaps ContentBorder's top border by 2px so it merges seamlessly.  -->
+                                <Setter TargetName="TabBorder" Property="Margin" Value="0,0,4,-2" />
                                 <Setter TargetName="TabBorder" Property="CornerRadius" Value="6,6,0,0" />
                                 <Setter TargetName="TabBorder" Property="BorderThickness" Value="1,1,1,0" />
                                 <Setter TargetName="TabBorder" Property="Background" Value="#2D333B" />
@@ -409,7 +420,7 @@
                                             Stretch="Uniform" />
                                     </Border>
                                 </StackPanel>
-                                <StackPanel Margin="0,0,0,20" Orientation="Horizontal">
+                                <StackPanel Margin="0,0,0,10" Orientation="Horizontal">
                                     <Slider
                                         x:Name="BlinkIntervalSlider"
                                         Width="340"
@@ -426,6 +437,14 @@
                                         FontWeight="SemiBold"
                                         Text="2,5 с" />
                                 </StackPanel>
+                                <CheckBox
+                                    x:Name="AlwaysBlinkPercentageBox"
+                                    Margin="0,0,0,10"
+                                    Content="Мерцать процентами при любом заряде (до 100%)" />
+                                <CheckBox
+                                    x:Name="ShowTrayFlyoutBox"
+                                    Margin="0,0,0,10"
+                                    Content="Показывать всплывающую панель при наведении на значок приложения" />
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>

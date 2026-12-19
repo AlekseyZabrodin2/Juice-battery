@@ -60,6 +60,9 @@ public sealed record ApplicationSettings
     /// <summary>Automatically check GitHub Releases on startup and every 24 hours.</summary>
     public bool AutoCheckUpdates { get; init; } = true;
 
+    /// <summary>Show the hover/pinned battery flyout when pointing at the main tray icon.</summary>
+    public bool ShowTrayFlyout { get; init; } = true;
+
     /// <summary>Which device-type glyphs appear in the notification area.</summary>
     public TrayDeviceIconSettings TrayDeviceIcons { get; init; } = new();
 
@@ -96,6 +99,9 @@ public sealed record TrayDeviceIconSettings
 
     /// <summary>How often a low-battery icon alternates between the device glyph and the digits, in seconds.</summary>
     public double BlinkIntervalSeconds { get; init; } = 2.5;
+
+    /// <summary>When true, percentage blinking runs at any charge level (up to 100%), not only below the low threshold.</summary>
+    public bool AlwaysBlinkPercentage { get; init; }
 
     public bool IsEnabled(BatteryDeviceType type) => type switch
     {

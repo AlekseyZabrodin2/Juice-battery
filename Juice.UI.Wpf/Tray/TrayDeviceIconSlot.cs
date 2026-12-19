@@ -62,12 +62,13 @@ internal sealed class TrayDeviceIconSlot : IDisposable
         int lowThreshold,
         int criticalThreshold,
         bool showPercentage,
+        bool alwaysBlinkPercentage,
         bool showDigitsPhase)
     {
         var alternateDigits = showPercentage
             && batteryLevel is { } level
             && connectionState != DeviceConnectionState.Disconnected
-            && level <= lowThreshold;
+            && (alwaysBlinkPercentage || level <= lowThreshold);
 
         var signature =
             $"{DeviceType}|{batteryLevel}|{connectionState}|{lowThreshold}|{criticalThreshold}|{alternateDigits}|{tooltip}";
