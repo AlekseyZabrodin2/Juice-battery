@@ -103,6 +103,9 @@ public sealed record TrayDeviceIconSettings
     /// <summary>When true, percentage blinking runs at any charge level (up to 100%), not only below the low threshold.</summary>
     public bool AlwaysBlinkPercentage { get; init; }
 
+    /// <summary>When true, tray icons for disconnected/sleeping devices are hidden until the device comes back online.</summary>
+    public bool HideOfflineDevices { get; init; }
+
     public bool IsEnabled(BatteryDeviceType type) => type switch
     {
         BatteryDeviceType.Mouse => Mouse,

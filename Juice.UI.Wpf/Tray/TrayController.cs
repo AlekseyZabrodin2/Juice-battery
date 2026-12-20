@@ -208,7 +208,8 @@ public sealed class TrayController : IDisposable
             .Select(d => (Type: NormalizeType(d.DeviceType), Device: d))
             .Where(x => x.Type is not BatteryDeviceType.Unknown
                 && _iconVisibility.IsEnabled(x.Type)
-                && !_iconVisibility.IsDeviceHidden(x.Device.DeviceId))
+                && !_iconVisibility.IsDeviceHidden(x.Device.DeviceId)
+                && (!_iconVisibility.HideOfflineDevices || x.Device.ConnectionState == DeviceConnectionState.Connected))
             .OrderBy(x => TypeSortKey(x.Type))
             .ThenBy(x => x.Device.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(x => x.Device.DeviceId, StringComparer.Ordinal)
@@ -354,7 +355,35 @@ public sealed class TrayController : IDisposable
         var deviceName = device.Name;
 
         // Submenu per device: show/hide its icon, toggle percentage, or rename it.
-        var deviceItem = new MenuItem { Header = $"{deviceName} ({level})  " };
+        var deviceType = NormalizeType(device.DeviceType);
+        var headerPanel = new StackPanel { Orientation = Orientation.Horizontal };
+        if (deviceType != BatteryDeviceType.Unknown)
+        {
+            var glyph = TrayIconFactory.CreateDeviceTypePreview(
+                deviceType,
+                device.BatteryLevel,
+                device.ConnectionState,
+                _lastLowThreshold,
+                _lastCriticalThreshold);
+            var iconImage = new Image
+            {
+                Source = glyph,
+                Width = 15,
+                Height = 15,
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            RenderOptions.SetBitmapScalingMode(iconImage, BitmapScalingMode.HighQuality);
+            headerPanel.Children.Add(iconImage);
+        }
+
+        headerPanel.Children.Add(new TextBlock
+        {
+            Text = $"{deviceName} ({level})  ",
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        var deviceItem = new MenuItem { Header = headerPanel };
         if (isCurrent)
         {
             var accent = Application.Current.TryFindResource("AccentFillColorDefaultBrush") as Brush

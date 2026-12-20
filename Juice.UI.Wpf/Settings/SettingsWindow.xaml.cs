@@ -110,6 +110,7 @@ public partial class SettingsWindow : Window
         BlinkIntervalSlider.Value = Math.Clamp(Math.Round(trayIcons.BlinkIntervalSeconds * 2) / 2.0, 1, 10);
         RefreshBlinkLabel();
         AlwaysBlinkPercentageBox.IsChecked = trayIcons.AlwaysBlinkPercentage;
+        HideOfflineDevicesBox.IsChecked = trayIcons.HideOfflineDevices;
         ShowTrayFlyoutBox.IsChecked = settings.Application.ShowTrayFlyout;
         AutoCheckUpdatesBox.IsChecked = settings.Application.AutoCheckUpdates;
         RefreshAutoUpdateLabel();
@@ -170,7 +171,8 @@ public partial class SettingsWindow : Window
                     HiddenDeviceIds = _hiddenTrayDeviceIds,
                     PercentageDeviceIds = _percentageTrayDeviceIds,
                     BlinkIntervalSeconds = Math.Round(BlinkIntervalSlider.Value, 1),
-                    AlwaysBlinkPercentage = AlwaysBlinkPercentageBox.IsChecked == true
+                    AlwaysBlinkPercentage = AlwaysBlinkPercentageBox.IsChecked == true,
+                    HideOfflineDevices = HideOfflineDevicesBox.IsChecked == true
                 },
                 // Names are changed from the tray menu, not here: keep whatever is saved right now.
                 CustomDeviceNames = ((App)Application.Current).SettingsService.Current.Application.CustomDeviceNames,
