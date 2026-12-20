@@ -140,12 +140,18 @@
                                 Text="{Binding StateText}"
                                 TextWrapping="Wrap" />
                         </Grid>
-                        <TextBlock
-                            FontSize="12"
-                            Foreground="#B6BFC9"
-                            Text="{Binding MetaText}"
-                            TextWrapping="Wrap"
-                            Visibility="{Binding DataContext.ShowBatteryDetails, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
+                        <WrapPanel>
+                            <TextBlock
+                                Margin="0,0,8,0"
+                                FontSize="12"
+                                Foreground="#B6BFC9"
+                                Text="{Binding BatteryStatusText}" />
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="#B6BFC9"
+                                Text="{Binding UpdatedTimeText}"
+                                Visibility="{Binding DataContext.ShowBatteryDetails, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
+                        </WrapPanel>
                         <TextBlock
                             Margin="0,2,0,0"
                             FontSize="12"

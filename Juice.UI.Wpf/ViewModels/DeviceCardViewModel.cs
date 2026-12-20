@@ -29,7 +29,10 @@ public sealed partial class DeviceCardViewModel : ObservableObject
     private string _stateText = string.Empty;
 
     [ObservableProperty]
-    private string _metaText = string.Empty;
+    private string _batteryStatusText = string.Empty;
+
+    [ObservableProperty]
+    private string _updatedTimeText = string.Empty;
 
     [ObservableProperty]
     private string _nextRefreshText = string.Empty;
@@ -55,7 +58,8 @@ public sealed partial class DeviceCardViewModel : ObservableObject
             _ => (Theme.StateUnknown, "Состояние неизвестно")
         };
 
-        MetaText = $"Батарея: {DescribeStatus(device.Status)}  Обновлено: {device.LastUpdated.ToLocalTime():HH:mm:ss}";
+        BatteryStatusText = $"Батарея: {DescribeStatus(device.Status)}";
+        UpdatedTimeText = $"Обновлено: {device.LastUpdated.ToLocalTime():HH:mm:ss}";
     }
 
     public void SetNextRefresh(string text) => NextRefreshText = text;

@@ -376,7 +376,7 @@
                                 <CheckBox
                                     x:Name="ShowBatteryDetailsBox"
                                     Margin="0,0,0,6"
-                                    Content="Показывать статус батареи и время обновления" />
+                                    Content="Показывать время последнего обновления" />
                                 <CheckBox
                                     x:Name="ShowNextRefreshCountdownBox"
                                     Margin="0,0,0,20"
