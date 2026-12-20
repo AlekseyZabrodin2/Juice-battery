@@ -439,12 +439,8 @@
                                 </StackPanel>
                                 <CheckBox
                                     x:Name="AlwaysBlinkPercentageBox"
-                                    Margin="0,0,0,10"
+                                    Margin="0,0,0,20"
                                     Content="Мерцать процентами при любом заряде (до 100%)" />
-                                <CheckBox
-                                    x:Name="ShowTrayFlyoutBox"
-                                    Margin="0,0,0,10"
-                                    Content="Показывать всплывающую панель при наведении на значок приложения" />
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
@@ -466,7 +462,23 @@
                                     x:Name="MinimizeToTrayBox"
                                     Margin="0,0,0,6"
                                     Content="Сворачивание окна прячет его в трей" />
-                                <CheckBox x:Name="CloseToTrayBox" Content="Закрытие окна прячет его в трей (иначе приложение закрывается)" />
+                                <CheckBox
+                                    x:Name="CloseToTrayBox"
+                                    Margin="0,0,0,20"
+                                    Content="Закрытие окна прячет его в трей (иначе приложение закрывается)" />
+
+                                <TextBlock
+                                    Margin="0,0,0,8"
+                                    FontSize="15"
+                                    FontWeight="SemiBold"
+                                    Text="Трей" />
+                                <CheckBox
+                                    x:Name="ShowTrayFlyoutBox"
+                                    Margin="0,0,0,6"
+                                    Content="Показывать всплывающую панель при наведении на значок приложения" />
+                                <CheckBox
+                                    x:Name="HideOfflineDevicesBox"
+                                    Content="Скрывать из трея неактивные устройства" />
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>

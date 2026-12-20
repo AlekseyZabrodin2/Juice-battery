@@ -208,7 +208,8 @@ public sealed class TrayController : IDisposable
             .Select(d => (Type: NormalizeType(d.DeviceType), Device: d))
             .Where(x => x.Type is not BatteryDeviceType.Unknown
                 && _iconVisibility.IsEnabled(x.Type)
-                && !_iconVisibility.IsDeviceHidden(x.Device.DeviceId))
+                && !_iconVisibility.IsDeviceHidden(x.Device.DeviceId)
+                && (!_iconVisibility.HideOfflineDevices || x.Device.ConnectionState == DeviceConnectionState.Connected))
             .OrderBy(x => TypeSortKey(x.Type))
             .ThenBy(x => x.Device.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(x => x.Device.DeviceId, StringComparer.Ordinal)
