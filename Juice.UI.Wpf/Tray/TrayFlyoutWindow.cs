@@ -57,10 +57,7 @@ internal sealed class TrayFlyoutWindow : Window
         _content.PinClicked += () => SetPinned(!IsPinned);
         _content.DragMoveRequested += () =>
         {
-            if (!IsPinned)
-            {
-                return;
-            }
+            _closeTimer.Stop();
 
             try
             {
@@ -77,6 +74,11 @@ internal sealed class TrayFlyoutWindow : Window
             var position = (X: (int)Math.Round(Left * scale), Y: (int)Math.Round(Top * scale));
             SavedPosition = position;
             PositionChanged?.Invoke(position.X, position.Y);
+
+            if (!IsPinned && !IsMouseOver)
+            {
+                _closeTimer.Start();
+            }
         };
 
         MouseEnter += (_, _) =>
@@ -198,7 +200,7 @@ internal sealed class TrayFlyoutWindow : Window
         }
 
         GetCursorPos(out var cursor);
-        var useSaved = IsPinned && SavedPosition is not null;
+        var useSaved = SavedPosition is not null;
         var anchor = useSaved
             ? new POINT { X = SavedPosition!.Value.X, Y = SavedPosition!.Value.Y }
             : cursor;

@@ -16,6 +16,8 @@ public partial class TrayToolTipControl : UserControl
     public TrayToolTipControl()
     {
         InitializeComponent();
+        RootBorder.Cursor = Cursors.SizeAll;
+        RootBorder.ToolTip = "Перетащите, чтобы переместить";
     }
 
     public event Action? PinClicked;
@@ -26,8 +28,6 @@ public partial class TrayToolTipControl : UserControl
         PinIconOutline.Visibility = pinned ? Visibility.Collapsed : Visibility.Visible;
         PinIconFilled.Visibility = pinned ? Visibility.Visible : Visibility.Collapsed;
         PinButton.ToolTip = pinned ? "Открепить панель" : "Закрепить панель";
-        RootBorder.Cursor = pinned ? Cursors.SizeAll : Cursors.Arrow;
-        RootBorder.ToolTip = pinned ? "Перетащите, чтобы переместить" : null;
     }
 
     private void RootBorder_OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
